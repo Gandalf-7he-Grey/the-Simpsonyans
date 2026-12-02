@@ -5,11 +5,10 @@ extends Node2D
 ## `people` before adding the node: [kind, x, y] - "person": feet position, "driver": top-left -
 ## with an optional 4th value: true = back row (a little smaller and dimmer, drawn behind).
 
-## The decoy flag, sealed like the real ones (editions/sealed_decoy.gd) and opened at runtime.
-## Shouted only in the level 1 traffic jam - once, at a random point mid-level (TrafficJam).
-const SealedDecoy := preload("res://editions/sealed_decoy.gd")
-static var DECOY := FlagBox.unseal(SealedDecoy.BLOB.hex_decode(), SealedDecoy.secret())
-static var SHOUTS := ["Qshi ARAA!!", "Vay hors arev es ova", "Vay es qo prava tvoxi ....",
+## The decoy flag: plain text on purpose, shouted only in the level 1 traffic jam - once, at a
+## random point in the middle of the level (TrafficJam).
+const DECOY := "cyhub{g()n3_$te_ha$anq}"
+const SHOUTS := ["Qshi ARAA!!", "Vay hors arev es ova", "Vay es qo prava tvoxi ....",
 	"Sra rulin hastat blandzinkaya", "Es um hor posna ste ?!", DECOY]
 const SHORT_SHOUTS := ["#@!", "?!", "!!!"]  ## now and then, between the real lines
 const PERSON_FEET := Vector2(28, 84)  ## feet inside a person frame (56x88)
