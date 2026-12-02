@@ -152,6 +152,7 @@ func _on_donut_hit(power := 1) -> void:
 		return
 	var damage := boss_damage(Game.damage_points, power, Game.hero, Game.edition)
 	health.damage(damage)
+	Game.score += damage  # every point of boss HP knocked off is a point of score
 	boss.flash()
 	Game.sfx("boss_hit", -6.0, _rng.randf_range(0.9, 1.1))
 	Fx.popup(self, boss.head_position() + Vector2(-120, 0), "-%d" % damage, Color.WHITE, 34)

@@ -53,7 +53,7 @@ func _controls(ui: CanvasLayer) -> void:
 	panel.size = Vector2(1060, 98)
 	ui.add_child(panel)
 	var controls := Game.make_label(
-		"ARROWS / WASD  move      SPACE  jump      X  throw snowball (hold 3 s: BIG one)      P  pause",
+		"ARROWS / WASD  move      SPACE  jump      DOWN  drop / fall fast      X  throw (hold 3 s: BIG)      P  pause",
 		20, Color("ffe9a0"), 6)
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.size = Vector2(1280, 32)

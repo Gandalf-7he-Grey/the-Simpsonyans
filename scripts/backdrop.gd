@@ -1,21 +1,21 @@
 class_name Backdrop
 extends RefCounted
 ## Christmas scenery: sky gradient, parallax hills and a scenery strip (traffic jam / mall / dog
-## track), falling snow, sparkles, floodlights and a CanvasModulate mood so the 2D lights glow.
+## track), falling snow, sparkles and a CanvasModulate mood.
 ## The "snow" theme (level 1) adds TrafficJam: animated angry people, speech bubbles and honks.
 
 const THEMES := {
 	"snow": {"sky": [Color("0f1a40"), Color("5a7fc0")], "hills": Color(0.82, 0.9, 1.0), "strip": "traffic_strip",
 		"strip_size": Vector2(1024, 332), "scroll": 0.45, "snow": true, "traffic": true,
 		"fog": [Color(0.86, 0.91, 1.0), 0.06, 0.5], "mood": Color(0.92, 0.95, 1.05),
-		"sparkles": Color(0, 0, 0, 0), "floodlights": []},
+		"sparkles": Color(0, 0, 0, 0)},
 	"mall": {"sky": [Color("3a1d14"), Color("7a4a32")], "hills": null, "strip": "mall_strip",
 		"strip_size": Vector2(1024, 420), "scroll": 0.6, "snow": false,
 		"fog": [Color(1.0, 0.9, 0.78), 0.05, 0.4], "mood": Color(1.0, 0.93, 0.84),
-		"sparkles": Color(1.0, 0.85, 0.35, 0.8), "floodlights": []},
+		"sparkles": Color(1.0, 0.85, 0.35, 0.8)},
 	"track": {"sky": [Color("040818"), Color("1b2a58")], "hills": null, "strip": "track_strip",
 		"strip_size": Vector2(1280, 420), "scroll": 0.0, "snow": true, "mood": Color(0.62, 0.66, 0.88),
-		"sparkles": Color(0, 0, 0, 0), "floodlights": [Vector2(150, 238), Vector2(1130, 238)]},
+		"sparkles": Color(0, 0, 0, 0)},
 }
 
 
@@ -43,14 +43,6 @@ static func add_to(root: Node, theme: String, width: float, autoscroll := 0.0, s
 	var mood := CanvasModulate.new()
 	mood.color = cfg["mood"]
 	root.add_child(mood)
-	for spot in cfg["floodlights"]:
-		var light := PointLight2D.new()
-		light.texture = load("res://assets/particles/light_02.png")
-		light.texture_scale = 9.0
-		light.energy = 1.15
-		light.color = Color(1.0, 0.96, 0.82)
-		light.position = spot
-		root.add_child(light)
 	if cfg["snow"]:
 		_snowfall(root)
 	if cfg["sparkles"].a > 0.0:

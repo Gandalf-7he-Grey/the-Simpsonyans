@@ -9,6 +9,10 @@ extends CharacterBody2D
 ##   the same goes for the mall's spitters and cleaners.
 ## * Christmas Mall: "aper" (the sunglasses guy - he spits water at you when you are in range) and
 ##   "cleaner" (a mall cleaner who leaves slippery wet-floor puddles behind).
+##   "scrubber" (a ride-on floor-scrubbing machine with a cleaner driving it: like the car it
+##   takes 3 hits and a stomp only dents it, and it leaves slippery wet floor behind).
+## * Flying ("flies"): "pigeon" - flaps back and forth within its patrol stretch, bobbing up and
+##   down, through walls and platforms (no gravity). Stomp it or hit it with a snowball.
 
 signal defeated(points: int)
 
@@ -25,7 +29,13 @@ const KINDS := {
 	"niva_black": {"height": 66.0, "width": 146.0, "scale": 0.8, "speed": 230.0, "damage": 22, "hp": 3,
 		"stomp_kills": false, "honks": true, "patrol": 150.0},
 	"cleaner": {"height": 70.0, "scale": 0.8, "speed": 85.0, "damage": 12, "puddles": true, "patrol": 110.0},
+	"scrubber": {"height": 70.0, "width": 118.0, "scale": 0.8, "speed": 150.0, "damage": 18, "hp": 3,
+		"stomp_kills": false, "puddles": true, "patrol": 150.0},
+	"pigeon": {"height": 36.0, "width": 56.0, "scale": 0.8, "speed": 110.0, "damage": 10, "flies": true,
+		"patrol": 170.0},
 }
+const BOB := 26.0  ## flyers: up/down swing (px)...
+const BOB_SPEED := 3.2  ## ...and its speed (radians per second)
 const DEFAULT_KIND := {"height": 40.0, "scale": 1.0}
 const SMOKE_EVERY := 1.6
 const CIGARETTE_TIP := Vector2(-31, -47)  ## facing left; mirrored when walking right
@@ -37,6 +47,8 @@ const SPIT_DAMAGE := 8
 const MOUTH := Vector2(-22, -44)  ## facing left
 const PUDDLE_EVERY := 3.4
 const HONK_EVERY := Vector2(2.5, 5.0)
+const STOMP_REACH := 16.0  ## the hitbox reaches this far above the enemy and past each side: easier stomps
+const HERO_HALF_W := 20.0  ## half the hero's body width (Hero's 40 px box)
 
 var alive := true
 var target: Hero  ## the hero (set by the level): the spitter aims at him, the car honks at him
@@ -56,6 +68,7 @@ var _spit_timer := 0.0
 var _pose := 0.0
 var _puddle_timer := 0.0
 var _honk_timer := 0.0
+var _fly_time := 0.0
 var _sprite: Sprite2D
 var _ledge: RayCast2D
 var _hitbox: Area2D
@@ -74,7 +87,8 @@ func setup(kind: String) -> void:
 	_puddle_timer = randf_range(0.8, PUDDLE_EVERY)
 	_honk_timer = randf_range(HONK_EVERY.x, HONK_EVERY.y)
 	collision_layer = 4
-	collision_mask = 1
+	collision_mask = 0 if _info.get("flies", false) else 1  # flyers pass through everything
+	_fly_time = randf() * TAU
 	var shape := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
 	rect.size = Vector2(width, _height)
@@ -99,9 +113,9 @@ func setup(kind: String) -> void:
 	_hitbox.collision_mask = 2
 	var box := CollisionShape2D.new()
 	var box_rect := RectangleShape2D.new()
-	box_rect.size = Vector2(width - 2.0, _height - 2.0)
+	box_rect.size = Vector2(width + 2.0 * STOMP_REACH, _height + STOMP_REACH)
 	box.shape = box_rect
-	box.position = Vector2(0, -_height / 2.0)
+	box.position = Vector2(0, -(_height + STOMP_REACH) / 2.0)
 	_hitbox.add_child(box)
 	add_child(_hitbox)
 
@@ -111,7 +125,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_pose = maxf(0.0, _pose - delta)
 	velocity.x = 0.0 if _pose > 0.0 else _direction * _speed
-	velocity.y = minf(velocity.y + Hero.GRAVITY * delta, Hero.MAX_FALL)
+	if _info.get("flies", false):  # no gravity: a gentle sine bob instead
+		_fly_time += delta
+		velocity.y = BOB * BOB_SPEED * cos(_fly_time * BOB_SPEED)
+	else:
+		velocity.y = minf(velocity.y + Hero.GRAVITY * delta, Hero.MAX_FALL)
 	move_and_slide()
 	_ledge.force_raycast_update()  # check the edge where we are now, not where we were a step ago
 	if _home_x == INF:
@@ -199,8 +217,15 @@ func _touch(hero: Hero) -> void:
 			_die(50)
 		else:
 			_damage(1, 50)  # the car: you bounce off the roof and dent it
-	elif not hero.is_descending_toward_enemy(enemy_top) and not hero.is_stomp_contact_protected():
+	elif _in_body_reach(hero) and not hero.is_descending_toward_enemy(enemy_top) \
+			and not hero.is_stomp_contact_protected():
 		hero.hurt(_info.get("damage", CONTACT_DAMAGE), global_position.x)
+
+
+## The extra STOMP_REACH margin only helps stomps: it hurts only when the hero touches the real body.
+func _in_body_reach(hero: Hero) -> bool:
+	return absf(hero.global_position.x - global_position.x) < _half_w + HERO_HALF_W \
+		and hero.global_position.y > global_position.y - _height
 
 
 func hit_by_donut(shot: Node) -> void:

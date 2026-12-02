@@ -17,7 +17,6 @@ const BEAM_TOP := 140.0  ## the emitter under the hull
 const BEAM_BOTTOM := 256.0  ## the floor, when the ship is at its home height
 const BEAM_BOX := Vector2(160, 116)
 const STICKER_AT := Vector2(-60, 20)  ## top-left of the sticker on the front armour plate
-const ENGINE_AT := Vector2(0, 150)  ## orange glow of the hover thrusters
 ## Where speech bubbles hang: above the dome.
 const SPEECH_ANCHOR := Vector2(0, -190)
 
@@ -27,7 +26,7 @@ const ANGRY_TINT := Color(1.35, 0.6, 0.6)
 var hurtbox: Area2D
 var defeated := false
 var chewing := false  ## set by BossRescue while he eats
-var in_space := false  ## set before adding: no tractor beam, no floor glow (the end-game scoreboard)
+var in_space := false  ## set before adding: no tractor beam (the end-game scoreboard)
 var _attacking := false
 var _face: Sprite2D
 var _material: ShaderMaterial
@@ -37,7 +36,6 @@ var _front: Sprite2D
 var _sticker: Sprite2D  ## the FreeBSD sticker, in higher resolution than the ship art
 var _frames: Array[Texture2D] = []
 var _beam: Polygon2D
-var _engine: PointLight2D
 var _time := 0.0
 
 
@@ -73,21 +71,6 @@ func _ready() -> void:
 	_sticker.centered = false
 	_sticker.position = STICKER_AT
 	add_child(_sticker)
-	var glow := PointLight2D.new()
-	glow.texture = load("res://assets/particles/light_02.png")
-	glow.texture_scale = 5.0
-	glow.color = Color(1.0, 0.6, 0.3)
-	glow.energy = 0.8
-	glow.position = Vector2(0, BEAM_BOTTOM - 40.0)
-	glow.visible = not in_space
-	add_child(glow)
-	_engine = PointLight2D.new()
-	_engine.texture = load("res://assets/particles/light_02.png")
-	_engine.texture_scale = 3.0
-	_engine.color = Color(1.0, 0.55, 0.25)
-	_engine.energy = 1.2
-	_engine.position = ENGINE_AT
-	add_child(_engine)
 	hurtbox = Area2D.new()
 	hurtbox.collision_layer = 8
 	hurtbox.collision_mask = 2
@@ -110,12 +93,10 @@ func _process(delta: float) -> void:
 	if defeated:  # thrusters out, beam off, the ship rocks and the head spins dizzy
 		_front.texture = _frames[0]
 		_beam.visible = false
-		_engine.visible = false
 		rotation = sin(_time * 5.0) * 0.06
 		_face.rotation = sin(_time * 30.0) * 0.15
 		return
 	_front.texture = _frames[int(_time / LIGHT_STEP) % SHIP_FRAMES]
-	_engine.energy = 1.0 + 0.3 * sin(_time * 23.0)
 	_beam.modulate.a = 0.75 + 0.25 * sin(_time * 9.0)
 	if chewing:
 		_face.texture = _attack_tex if int(_time / CHEW_STEP) % 2 == 0 else _idle_tex

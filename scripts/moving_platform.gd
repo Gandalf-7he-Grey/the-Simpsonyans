@@ -34,13 +34,6 @@ static func make(theme: String, tiles: int, from: Vector2, to: Vector2, period: 
 		sprite.centered = false
 		sprite.position = Vector2(i * T, 0)
 		platform.add_child(sprite)
-	var glow := PointLight2D.new()  # little hover glow underneath
-	glow.texture = load("res://assets/particles/light_02.png")
-	glow.texture_scale = 1.6
-	glow.color = Color(0.5, 0.8, 1.0)
-	glow.energy = 0.7
-	glow.position = Vector2(tiles * T / 2.0, 40)
-	platform.add_child(glow)
 	return platform
 
 

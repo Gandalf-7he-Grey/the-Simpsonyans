@@ -37,7 +37,7 @@ func _ready() -> void:
 		column.add_child(Game.make_label("XOROWATS' SHIELD CODE", 16, Color("c8ffd0"), 4))
 		_code = Game.make_label("", 40, Color("4dff8a"), 8)
 		column.add_child(_code)
-	var help := Game.make_label("Arrows/WASD move    Space jump    X throw snowball (hold 3s: BIG)    P pause", 18, Color(1, 1, 1, 0.85), 5)
+	var help := Game.make_label("Arrows/WASD move    Space jump    Down drop/fall fast    X throw (hold 3s: BIG)    P pause", 18, Color(1, 1, 1, 0.85), 5)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.size = Vector2(1280, 30)
 	help.position = Vector2(0, 688)

@@ -7,7 +7,7 @@ extends RefCounted
 ## The 3rd flag: a score above SCORE_FLAG_ABOVE (impossible by playing - only by editing the score
 ## in memory, e.g. with Cheat Engine as an 8-byte value) shows the sealed score flag on the board.
 
-const SCORE_FLAG_ABOVE := 1000000000000000  ## 10^15
+const SCORE_FLAG_ABOVE := 150000
 const TOP_ROWS := 10
 
 ## Messages for each score range: [lowest score of the range, lines].
@@ -109,7 +109,7 @@ static func format_score(score: int) -> String:
 ## Builds the board: {"rows": [{rank, name, score, you}], "players": N, "rank": the player's rank}.
 ## Shows the top TOP_ROWS; a player below them gets their own row at the end (after a gap).
 static func make_board(player_name: String, player_score: int, rng: RandomNumberGenerator) -> Dictionary:
-	var players := rng.randi_range(1800, 4200)
+	var players := rng.randi_range(200, 400)
 	var names := NAMES.duplicate()
 	names.shuffle()
 	var top: Array = []

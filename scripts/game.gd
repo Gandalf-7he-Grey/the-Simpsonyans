@@ -35,7 +35,7 @@ const SCENES := {
 	"scores": "res://scenes/scores.tscn",
 }
 const BINDINGS := {
-	"left": [KEY_LEFT, KEY_A], "right": [KEY_RIGHT, KEY_D], "jump": [KEY_SPACE, KEY_UP, KEY_W],
+	"left": [KEY_LEFT, KEY_A], "right": [KEY_RIGHT, KEY_D], "jump": [KEY_SPACE, KEY_UP, KEY_W], "down": [KEY_DOWN, KEY_S],
 	"throw": [KEY_X, KEY_J, KEY_Z, KEY_CTRL], "pause": [KEY_P, KEY_ESCAPE], "accept": [KEY_ENTER, KEY_KP_ENTER],
 	"quit": [KEY_Q],
 }

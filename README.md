@@ -43,6 +43,7 @@ At the end, your score goes up on the online scoreboard.
 |---|---|
 | Arrows / A D | move |
 | Space / Up / W | jump (hold for higher) |
+| Down / S | drop through a platform; in the air, fall fast |
 | X / J / Z / Ctrl | throw a snowball – hold for 3 s for a big one that rolls along the ground |
 | P / Esc | pause |
 | Enter | confirm |

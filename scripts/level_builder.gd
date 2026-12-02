@@ -5,8 +5,6 @@ extends RefCounted
 
 const T := Levels.TILE
 const TILESETS := {"snow": "psnow", "mall": "pmall", "track": "ptrack"}
-const GLOWS := {"lamp_post": [0.18, Color(1.0, 0.82, 0.45), 3.0], "xmas_tree": [0.55, Color(1.0, 0.62, 0.35), 3.5],
-	"grotto": [0.5, Color(1.0, 0.5, 0.45), 4.0]}
 
 
 static func build(spec: Dictionary, root: Node2D) -> Dictionary:
@@ -37,6 +35,14 @@ static func build(spec: Dictionary, root: Node2D) -> Dictionary:
 	var donuts: Array[Area2D] = []
 	for cell in spec["donuts"]:
 		donuts.append(_donut(layer, cell))
+	var terminals: Array[Area2D] = []
+	for col in spec.get("bus_stops", []):
+		terminals.append(_bus_stop(layer, col))
+	for m in spec.get("movers", []):
+		var p: Vector3i = m[0]
+		var to: Vector2i = m[1]
+		layer.add_child(MovingPlatform.make(spec["theme"], p.z, Vector2(p.x, p.y) * T,
+			Vector2(p.x + to.x, p.y + to.y) * T, m[2]))
 	var goal: Area2D = null if spec["theme"] == "track" or not spec.get("show_goal", true) else _goal(layer, spec["goal"])
 	for cell in Levels.ice_cells(spec):  # glossy ice over the floor / platform tiles
 		var ice := Sprite2D.new()
@@ -44,7 +50,7 @@ static func build(spec: Dictionary, root: Node2D) -> Dictionary:
 		ice.centered = false
 		ice.position = Vector2(cell.x * Levels.TILE, cell.y * Levels.TILE - 6)
 		layer.add_child(ice)
-	return {"spikes": spikes, "donuts": donuts, "goal": goal}
+	return {"spikes": spikes, "donuts": donuts, "goal": goal, "terminals": terminals}
 
 
 static func _tile(parent: Node, tile_name: String, col: int, row: int) -> Sprite2D:
@@ -108,24 +114,66 @@ static func _decor(layer: Node, decor_name: String, col: int) -> void:
 		prop.position = Vector2(col * T + (T - size.x) / 2.0, Levels.GROUND_ROW * T - size.y + 2)
 		prop.z_index = -1
 		layer.add_child(prop)
-		if GLOWS.has(decor_name):
-			var light := PointLight2D.new()
-			light.texture = load("res://assets/particles/light_02.png")
-			light.color = GLOWS[decor_name][1]
-			light.texture_scale = GLOWS[decor_name][2]
-			light.position = Vector2(size.x / 2.0, size.y * GLOWS[decor_name][0])
-			prop.add_child(light)
 		return
 	var sprite := _tile(layer, decor_name, col, Levels.GROUND_ROW - 1)
 	sprite.z_index = -1
-	if decor_name.begins_with("torch") or decor_name == "block_strong_danger":
-		var light := PointLight2D.new()
-		light.texture = load("res://assets/particles/light_02.png")
-		light.texture_scale = 4.0
-		light.energy = 1.1
-		light.color = Color(1.0, 0.6, 0.2) if decor_name.begins_with("torch") else Color(1.0, 0.3, 0.2)
-		light.position = Vector2(32, 24)
-		sprite.add_child(light)
+
+
+## A bus stop (Levels.BUS_STOP_W tiles wide, 3 tall) with its left edge at `col`: a solid side panel
+## on the left and a solid roof, so from the left you have to jump over it - and an open right side,
+## so coming back from the right you can walk in to the orange terminal. Returns the terminal.
+static func _bus_stop(layer: Node, col: int) -> Area2D:
+	var x0 := col * T
+	var top := (Levels.GROUND_ROW - 3) * T
+	var shelter := Sprite2D.new()
+	shelter.texture = load("res://assets/xmas/bus_stop.png")
+	shelter.centered = false
+	shelter.position = Vector2(x0, top)
+	shelter.z_index = -1
+	layer.add_child(shelter)
+	_box(layer, Vector2(16, 3 * T), Vector2(x0 + 8, top + 1.5 * T))  # side panel
+	_box(layer, Vector2(Levels.BUS_STOP_W * T, 20), Vector2(x0 + Levels.BUS_STOP_W * T / 2.0, top + 10))  # roof
+	var screen := Sprite2D.new()
+	screen.texture = load("res://assets/xmas/terminal.png")
+	screen.centered = false
+	screen.position = Vector2(x0 + 24, Levels.GROUND_ROW * T - 80)
+	screen.z_index = -1
+	layer.add_child(screen)
+	_dollar(screen)  # level_scene frees the screen's children once the terminal is used
+	var area := _area(layer, Vector2(40, 80), Vector2(x0 + 44, Levels.GROUND_ROW * T - 40))
+	area.set_meta("screen", screen)
+	return area
+
+
+## A gold "$" bobbing above a terminal with a soft pulsing glow behind it: "come here".
+static func _dollar(screen: Node2D) -> void:
+	var root := Node2D.new()
+	screen.add_child(root)
+	root.position = Vector2(20, -34)
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(1.0, 0.75, 0.25, 0.7), Color(1.0, 0.6, 0.1, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = gradient
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 96
+	tex.height = 96
+	var glow := Sprite2D.new()
+	glow.texture = tex
+	root.add_child(glow)
+	var label := Game.make_label("$", 40, Color(1.0, 0.85, 0.25), 6)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size = Vector2(60, 60)
+	label.position = Vector2(-30, -30)
+	root.add_child(label)
+	var bob := root.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	bob.tween_property(root, "position:y", -46.0, 0.7)
+	bob.tween_property(root, "position:y", -34.0, 0.7)
+	var pulse := root.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(glow, "modulate:a", 0.35, 0.6)
+	pulse.tween_property(glow, "modulate:a", 1.0, 0.6)
 
 
 static func _area(parent: Node, size: Vector2, center: Vector2) -> Area2D:

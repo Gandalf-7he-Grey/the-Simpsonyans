@@ -88,11 +88,14 @@ func _drive(scene: Node, delta: float) -> void:
 	if Game.player_hp < _last_hp:
 		_last_cause = "hp %d->%d at col %d y %d" % [_last_hp, Game.player_hp, floori(hero.global_position.x / T), int(hero.global_position.y)]
 	_last_hp = Game.player_hp
+	if Game.player_hp < Game.hero["max_hp"] / 3:  # the bot can't dodge: it tests routes (pits, walls), not HP
+		Game.player_hp = Game.hero["max_hp"]
+		_last_hp = Game.player_hp
 	var solid: Dictionary = Levels.solid_cells(scene.spec)
 	var feet := hero.global_position
 	var row := floori((feet.y + 4.0) / T)
 	var ahead := func(dx: float) -> bool: return solid.has(Vector2i(floori((feet.x + dx) / T), row))
-	var pit: bool = hero.is_on_floor() and not ahead.call(40.0) and not ahead.call(70.0)
+	var pit: bool = hero.is_on_floor() and not ahead.call(24.0) and not ahead.call(70.0)  # jump at the very edge
 	if pit and row < Levels.GROUND_ROW:  # at the end of a platform: just step off if the ground below is safe
 		var fall := float(Levels.GROUND_ROW * T) - feet.y
 		var drift: float = hero.stats["speed"] * sqrt(2.0 * fall / Hero.GRAVITY)
@@ -102,6 +105,9 @@ func _drive(scene: Node, delta: float) -> void:
 				safe = false
 		if safe:
 			pit = false
+	var wall := false  # a bus stop's side panel ahead: jump onto its roof
+	for dx in [60.0, 120.0]:
+		wall = wall or solid.has(Vector2i(floori((feet.x + dx) / T), row - 1))
 	var spike := false
 	for cell in scene.spec["spikes"]:
 		var x: float = cell.x * T + 32.0
@@ -115,7 +121,7 @@ func _drive(scene: Node, delta: float) -> void:
 			enemy_close = enemy_close or (dx > 0.0 and dx < 120.0)
 			enemy_seen = enemy_seen or (dx > 0.0 and dx < 420.0)
 	Input.action_press("right")
-	if hero.is_on_floor() and (pit or spike or enemy_close):
+	if hero.is_on_floor() and (pit or spike or enemy_close or wall):
 		Input.action_press("jump")
 		_jump_hold = 0.3
 	elif _jump_hold > 0.0:

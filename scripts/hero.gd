@@ -12,7 +12,7 @@ const COYOTE := 0.1
 const JUMP_BUFFER := 0.12
 const INVULNERABLE := 1.0
 const STOMP_CONTACT_GRACE := 0.18
-const STOMP_TOLERANCE := 18.0
+const STOMP_TOLERANCE := 30.0
 const POSES := ["idle", "jump", "fall", "hurt", "cheer0", "cheer1", "attack1",
 	"walk0", "walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7"]
 const SPRITE_SCALE := 0.8
@@ -20,6 +20,9 @@ const CHARGE_TIME := 3.0  ## hold throw this long for a big rolling snowball
 const CHARGE_SHOW := 0.3  ## the ball starts growing in front of him after this
 const CHARGE_SPEED := 0.65  ## walking speed while pushing the growing ball
 const PACK_EVERY := 0.45
+const DROP_TIME := 0.3  ## Down on a one-way platform: ignore it this long, so the hero falls through
+const FAST_FALL_GRAVITY := 3.0  ## Down in the air: gravity multiplier...
+const FAST_FALL_MAX := 2100.0  ## ...and the faster top speed
 const SLIDE_SPEED := 1.15  ## on ice / wet floor: sliding speed, as a fraction of walking speed
 
 var stats: Dictionary
@@ -51,6 +54,9 @@ var _pack_timer := 0.0
 var on_ice := false  ## set by the level every frame: standing on ice or a wet-floor puddle
 var _slide_dir := 0  ## direction of the slide (0: not sliding); you cannot stop or turn on ice
 var _slide_fx := 0.0
+var _drop_timer := 0.0
+var _fast_fall := false  ## Down was pressed in the air: dive until landing
+var _dropped: Array[PhysicsBody2D] = []  ## platforms we are falling through right now
 
 
 func setup(hero: Dictionary) -> void:
@@ -126,7 +132,19 @@ func _physics_process(delta: float) -> void:
 		_jump()
 	if not Input.is_action_pressed("jump") and velocity.y < -stats["jump"] * 0.45:
 		velocity.y = -stats["jump"] * 0.45  # let go early -> shorter hop
-	velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
+	var down_press := controls_enabled and not is_dead() and Input.is_action_just_pressed("down")
+	if is_on_floor():
+		_fast_fall = false
+		if down_press:
+			_drop_through_platform()  # falls off at the normal speed...
+	elif down_press:
+		_fast_fall = true  # ...a press while already in the air dives fast, until he lands
+	_tick_drop(delta)
+	var fast_fall := _fast_fall
+	if fast_fall:
+		velocity.y = maxf(velocity.y, 200.0)  # Down mid-jump stops the rise at once
+	var gravity := GRAVITY * (FAST_FALL_GRAVITY if fast_fall else 1.0)
+	velocity.y = minf(velocity.y + gravity * delta, FAST_FALL_MAX if fast_fall else MAX_FALL)
 	var previous_feet_y := global_position.y
 	move_and_slide()
 	_previous_feet_y = previous_feet_y
@@ -137,6 +155,36 @@ func _physics_process(delta: float) -> void:
 	_was_on_floor = is_on_floor()
 	_handle_throw(delta)
 	_animate(delta)
+
+
+## Falls through the one-way platform under the feet. Solid ground is never one-way, so on the
+## ground nothing happens.
+func _drop_through_platform() -> void:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var shape := hit.get_collider_shape() as CollisionShape2D
+		var body := hit.get_collider() as PhysicsBody2D
+		if shape == null or body == null or not shape.one_way_collision or hit.get_normal().y > -0.5:
+			continue
+		if not _dropped.has(body):
+			add_collision_exception_with(body)
+			_dropped.append(body)
+		_drop_timer = DROP_TIME
+	if not _dropped.is_empty():
+		position.y += 2.0
+		velocity.y = maxf(velocity.y, 120.0)
+
+
+func _tick_drop(delta: float) -> void:
+	if _dropped.is_empty():
+		return
+	_drop_timer -= delta
+	if _drop_timer > 0.0:
+		return
+	for body in _dropped:
+		if is_instance_valid(body):
+			remove_collision_exception_with(body)
+	_dropped.clear()
 
 
 func _jump() -> void:
@@ -241,6 +289,7 @@ func hurt(amount: int, from_x: float) -> bool:
 
 func bounce() -> void:
 	velocity.y = -stats["jump"] * 0.72
+	_fast_fall = false  # a diving stomp still bounces up
 	_stomp_contact_grace = STOMP_CONTACT_GRACE
 	_squash(Vector2(0.85, 1.15))
 

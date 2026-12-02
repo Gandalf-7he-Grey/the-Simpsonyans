@@ -78,14 +78,6 @@ func _spawn_platform() -> AnimatableBody2D:
 	sprite.centered = false
 	sprite.position = Vector2(-4, info["sprite_y"] - 4)
 	body.add_child(sprite)
-	if kind == "lamp":
-		var glow := PointLight2D.new()
-		glow.texture = load("res://assets/particles/light_02.png")
-		glow.texture_scale = 2.2
-		glow.color = Color(1.0, 0.92, 0.7)
-		glow.energy = 1.0
-		glow.position = Vector2(info["width"] / 2.0, 30)
-		body.add_child(glow)
 	add_child(body)
 	platforms.append(body)
 	return body

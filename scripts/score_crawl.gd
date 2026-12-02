@@ -4,18 +4,20 @@ extends CanvasLayer
 ## ringed planet, the boss's battle cruiser with Mr. Xorowats floating right beside it, and the
 ## scores rolling up and away toward the horizon in tilted yellow lines (crawl.gdshader). When the
 ## crawl has rolled by, a card shows the player's score and message - and the 3rd flag for a score
-## above ScoreBoard.SCORE_FLAG_ABOVE (victory only). SPACE skips / replays. Call setup() first.
+## above ScoreBoard.SCORE_FLAG_ABOVE (victory only). Hold LEFT / RIGHT to slow down (to a stop) /
+## speed up, SPACE for normal speed (or to replay at the end), DOWN to skip. Call setup() first.
 ## Also shown after a game over (all lives lost): then ENTER goes back to the main menu.
 
 const TEX_W := 900  ## width of the text texture, in px
 const GOLD := Color("ffdf3b")
-const BLUE := Color("5fd3f5")
 const FLAG_GREEN := Color("6dff8e")
-const CRAWL_FONT := "res://assets/fonts/Kenney_Future.ttf"  ## CC0 - kenney.nl
+const CRAWL_FONT := "res://assets/fonts/NotoSerif-Black.ttf"  ## heavy and clear at a distance (SIL OFL)
 ## Unambiguous glyphs (5/S, 0/O, 1/l/I, {}/()) - DejaVu fonts licence: assets/fonts/DejaVu-LICENSE.txt
 const FLAG_FONT := "res://assets/fonts/DejaVuSansMono-Bold.ttf"
-const INTRO_TIME := 4.2  ## the blue opening line, before the crawl
-const SPEED := 60.0  ## texture px per second
+const INTRO_TIME := 0.5  ## a beat of stars before the text and the ships come in
+const SPEED := 60.0  ## texture px per second: the normal speed (SPACE goes back to it)
+const MAX_SPEED := 360.0  ## holding RIGHT speeds up to this; holding LEFT slows down to a stop
+const SPEED_CHANGE := 90.0  ## px/s gained or lost per second of holding LEFT / RIGHT
 const CARD_AFTER := 620.0  ## px past the end of the text before the end card comes up
 const STAR_COUNT := 260
 const SHIP_AT := Vector2(1130, 300)
@@ -27,9 +29,9 @@ var _message := ""
 var _score_flag := ""
 var _t := -1.0  ## time since play() (-1: not started)
 var _scroll := 0.0
+var _speed := SPEED
 var _tex_h := 0
 var _mat: ShaderMaterial
-var _intro: Label
 var _ship: BossRig
 var _xoro: Node2D
 var _game_over := false
@@ -78,12 +80,6 @@ func _ready() -> void:
 	_xoro.scale = Vector2.ONE * 0.95
 	_ship.add_child(_xoro)
 	_place_ships(1.0)
-	_intro = _label("Meanwhile, on a score server somewhere above Yerevan....", 30, BLUE)
-	_intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_intro.size = Vector2(1280, 40)
-	_intro.position = Vector2(0, 330)
-	_intro.modulate.a = 0.0
-	add_child(_intro)
 	_card = _make_card()
 	_card.modulate.a = 0.0
 	_card.visible = false
@@ -102,11 +98,12 @@ func play() -> void:
 		return
 	_t = 0.0
 	_scroll = 0.0
+	_speed = SPEED
 	_card_shown = false
 	_card.visible = false
 	_card.modulate.a = 0.0
 	_place_ships(1.0)
-	_hint.text = "SPACE - skip      ENTER - %s      Q / Esc - quit" % _back
+	_hint.text = "LEFT / RIGHT - slower / faster    SPACE - normal speed    DOWN - skip    ENTER - %s" % _back
 	Game.play_music("boss", -10.0)
 
 
@@ -118,11 +115,14 @@ func _process(delta: float) -> void:
 	if _t < 0.0 or not visible:
 		return
 	_t += delta
-	_intro.modulate.a = clampf((_t - 0.3) / 0.7, 0.0, 1.0) * clampf((INTRO_TIME - 0.4 - _t) / 0.7, 0.0, 1.0)
 	if _t > INTRO_TIME:
-		_scroll += SPEED * delta
+		if Input.is_action_pressed("left"):
+			_speed = maxf(0.0, _speed - SPEED_CHANGE * delta)
+		elif Input.is_action_pressed("right"):
+			_speed = minf(MAX_SPEED, _speed + SPEED_CHANGE * delta)
+		_scroll += _speed * delta
 		# the ships glide in from the right as the text starts to roll
-		_place_ships(1.0 - smoothstep(INTRO_TIME, INTRO_TIME + 3.0, _t))
+		_place_ships(1.0 - smoothstep(INTRO_TIME, INTRO_TIME + 1.5, _t))
 	_mat.set_shader_parameter("scroll", _scroll)
 	var bob := sin(_t * 1.3) * 10.0
 	_ship.position.y = SHIP_AT.y + bob
@@ -154,10 +154,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _card_shown:
 			_t = -1.0
 			play()
-		else:  # skip: the text is already far away when the card comes up
-			_t = maxf(_t, INTRO_TIME + 3.0)
-			_scroll = maxf(_scroll, _tex_h + CARD_AFTER)
-			_place_ships(0.0)
+		else:
+			_speed = SPEED
+	elif event.is_action_pressed("down") and not _card_shown:
+		get_viewport().set_input_as_handled()  # skip: the text is already far away when the card comes up
+		_t = maxf(_t, INTRO_TIME + 1.5)
+		_scroll = maxf(_scroll, _tex_h + CARD_AFTER)
+		_place_ships(0.0)
 
 
 # ---------------------------------------------------------------------------- the text
@@ -209,13 +212,13 @@ func _content() -> VBoxContainer:
 	box.add_child(_para("THE FINAL SCORES", 68, GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(_gap(28))
 	var opening := "The boss has fallen." if not _game_over else "Out of lives - this time the boss wins."
-	box.add_child(_para("%s Somewhere above the snowy roofs of Yerevan, %s players sent their scores to the server, each one hoping to see a name up among the stars. These are the brightest of them:"
+	box.add_child(_para("%s Somewhere above the snowy roofs of Yerevan, %s heroes fought their way to the end, each one hoping to see a name up among the stars. These are the brightest of them:"
 		% [opening, ScoreBoard.format_score(_board.get("players", 0))]))
 	box.add_child(_gap(18))
 	for entry in _board.get("rows", []):
 		box.add_child(_row(entry))
 	box.add_child(_gap(28))
-	box.add_child(_para("And the server has spoken to you: \"%s\"" % _message))
+	box.add_child(_para("And the stars have a word for you: \"%s\"" % _message))
 	box.add_child(_gap(18))
 	if _game_over:
 		box.add_child(_para("Laughing, the boss's ship sails off into the dark. But every hero gets another try...."))

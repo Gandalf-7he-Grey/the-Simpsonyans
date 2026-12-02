@@ -47,9 +47,24 @@ func test_bad_specs_are_rejected() -> void:
 		{"gaps": [Vector2i(10, 11)], "ice": [Vector3i(9, 10, 3)]},  # ice over a pit
 		{"ice": [Vector3i(5, 7, 2)]},                     # ice in mid-air (no platform there)
 		{"cars": [Vector2i(5, 3)]},                       # a floating car
+		{"gaps": [Vector2i(12, 13)], "bus_stops": [10]},  # bus stop over a pit
+		{"gaps": [Vector2i(15, 16)], "bus_stops": [10]},  # no room to land right of it
+		{"bus_stops": [10], "enemies": [Vector2i(12, 9)]},  # an enemy inside it
+		{"bus_stops": [10], "platforms": [Vector3i(9, 7, 3)]},  # a platform through its roof
+		{"pigeons": [Vector2i(5, 10)]},                   # a pigeon inside the ground
+		{"movers": [[Vector3i(5, 6, 2), Vector2i(0, 3), 4.0]]},  # a floating platform sinking into the ground
 	]
 	for changes in bad:
 		check(Levels.validate(_flat(changes)) != "", "rejected: %s" % str(changes))
+
+
+func test_bus_stop_is_solid_on_the_left_and_on_top() -> void:
+	var spec := _flat({"bus_stops": [10]})
+	check_eq(Levels.validate(spec), "")
+	var solid := Levels.solid_cells(spec)
+	check(solid.has(Vector2i(10, 9)) and solid.has(Vector2i(10, 7)), "side panel")
+	check(solid.has(Vector2i(13, 7)), "roof")
+	check(not solid.has(Vector2i(12, 9)) and not solid.has(Vector2i(13, 8)), "open inside, open on the right")
 
 
 func test_platforms_count_as_ground_for_enemies() -> void:

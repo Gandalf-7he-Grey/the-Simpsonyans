@@ -26,7 +26,7 @@ PACKAGE = "the-simpsonyans"
 TITLE = "The Simpsonyans"
 INSTALL_DIR = f"opt/{PACKAGE}"
 BINARY = "TheSimpsonyans.x86_64"
-ICON = ROOT / "assets" / "donut.svg"
+ICON = ROOT / "assets" / "icon.png"
 NOW = int(time.time())
 
 DESKTOP = f"""[Desktop Entry]
@@ -80,7 +80,7 @@ def build_deb(binary: bytes, version: str) -> bytes:
     files = {  # path inside the package -> (data, mode)
         f"{INSTALL_DIR}/{BINARY}": (binary, 0o755),
         f"usr/share/applications/{PACKAGE}.desktop": (DESKTOP.encode(), 0o644),
-        f"usr/share/icons/hicolor/scalable/apps/{PACKAGE}.svg": (ICON.read_bytes(), 0o644),
+        f"usr/share/icons/hicolor/512x512/apps/{PACKAGE}.png": (ICON.read_bytes(), 0o644),
         f"usr/share/doc/{PACKAGE}/README": (README.encode(), 0o644),
     }
     dirs = sorted({"/".join(p.split("/")[:i]) for p in files for i in range(1, p.count("/") + 1)} | {"usr/games"})

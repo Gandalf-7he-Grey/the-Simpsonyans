@@ -7,7 +7,7 @@ render_mode blend_add;  // the text is light on black: it adds onto the stars be
 uniform sampler2D crawl_tex : filter_linear_mipmap, repeat_disable;
 uniform vec2 screen_size = vec2(1280.0, 720.0);
 uniform vec2 tex_size = vec2(900.0, 1500.0);
-uniform float horizon = 105.0;     // screen y where the plane vanishes
+uniform float horizon = 60.0;      // screen y where the plane vanishes
 uniform float bottom = 820.0;      // screen y of the plane's near edge (a little below the screen)
 uniform float half_width = 640.0;  // half the text width on screen at that near edge
 uniform float plane_scale = 560.0; // texture px per unit of depth
@@ -23,6 +23,6 @@ void fragment() {
 	float v = (scroll - (depth - 1.0) * plane_scale) / tex_size.y;
 	vec4 c = texture(crawl_tex, vec2(u, v));
 	float inside = step(0.0, u) * step(u, 1.0) * step(0.0, v) * step(v, 1.0) * step(0.002, raw);
-	float fade = smoothstep(0.015, 0.24, s);
+	float fade = smoothstep(0.01, 0.2, s);
 	COLOR = vec4(c.rgb * tint.rgb * fade * inside * tint.a, 1.0);
 }

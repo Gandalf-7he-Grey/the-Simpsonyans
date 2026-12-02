@@ -1082,7 +1082,157 @@ def make_spaceship() -> None:
     make_bsd_sticker_hd()
 
 
+# --------------------------------------------------------------------------- Snowy Street extras
+# ORIGINAL art for the longer level 1 (python tools/make_pixel_art.py street):
+# * "pigeon"     - a city pigeon flapping along (enemy; 2 frames, facing LEFT)
+# * bus stop     - a 4x3-tile snowy shelter: solid left side panel and roof, open on the right
+# * terminal     - the orange ticket terminal inside it (ready, and used with a green tick)
+PIGEON, PIGEON_DARK, PIGEON_LIGHT = (150, 158, 178), (98, 104, 124), (196, 202, 218)
+NECK_GREEN, NECK_PURPLE = (82, 166, 128), (150, 96, 176)
+SHELTER, SHELTER_DARK, SHELTER_LIGHT = (46, 108, 124), (28, 70, 82), (88, 156, 170)
+SHELTER_GLASS = (150, 206, 230, 110)
+SNOW, SNOW_SHADE = (244, 248, 255), (200, 214, 236)
+BENCH, BENCH_DARK = (160, 108, 62), (112, 72, 40)
+TERMINAL, TERMINAL_DARK, TERMINAL_LIGHT = (255, 138, 28), (196, 90, 10), (255, 190, 110)
+
+
+def draw_pigeon(frame: int) -> Canvas:
+    c = Canvas(18, 13)
+    fill_ellipse(c, 10, 7.5, 5.5, 3.2, lambda x, y, r: PIGEON_LIGHT if y < 6 else PIGEON)   # body
+    c.rect(15, 6, 17, 8, PIGEON_DARK)                                                       # tail
+    c.rect(17, 6, 17, 8, DARK)
+    fill_ellipse(c, 4.5, 4.5, 2.6, 2.6, lambda x, y, r: PIGEON)                            # head
+    c.rect(5, 6, 7, 7, NECK_GREEN)
+    c.dot(6, 7, NECK_PURPLE)
+    c.dot(7, 6, NECK_PURPLE)
+    c.rect(1, 4, 2, 4, (70, 66, 76))                                                       # beak
+    c.dot(2, 3, WHITE)
+    c.dot(4, 3, (255, 140, 40))                                                            # eye
+    if frame == 0:  # wings up
+        fill_poly(c, [(8, 6), (14, 6), (13, 0), (10, 1)], lambda x, y: PIGEON_DARK if y < 2 else PIGEON)
+        c.rect(11, 2, 12, 2, DARK)
+        c.rect(11, 4, 13, 4, DARK)
+    else:  # wings down
+        fill_poly(c, [(8, 8), (14, 8), (14, 13), (10, 12)], lambda x, y: PIGEON_DARK if y > 11 else PIGEON)
+        c.rect(11, 9, 13, 9, DARK)
+        c.rect(11, 11, 13, 11, DARK)
+    c.dot(9, 11, (232, 124, 136))  # tucked feet
+    c.dot(11, 11, (232, 124, 136))
+    c.outline()
+    return c
+
+
+IRON, IRON_LIGHT, ROOF_RED = (30, 32, 36), (84, 88, 96), (150, 38, 44)
+
+
+def bus_stop() -> Canvas:
+    """64x48 (4x3 tiles at 16 px). The left 4 px are the solid side panel, the top 5 rows the roof.
+    Styled after Yerevan's wrought-iron shelters: arched lace fascia with a rosette, red underside,
+    ornate iron columns, poster glass and a bench."""
+    c = Canvas(64, 48)
+    c.rect(6, 11, 59, 40, SHELTER_GLASS)                   # back wall glass
+    c.rect(8, 14, 20, 34, (40, 110, 200))                  # posters: blue, yellow (no text)
+    c.rect(9, 16, 19, 20, (220, 60, 70))
+    c.rect(22, 14, 34, 34, (240, 196, 60))
+    c.rect(24, 18, 32, 28, (196, 140, 40))
+    for x in (6, 21, 35, 59):
+        c.rect(x, 9, x, 40, IRON)                          # mullions
+    c.rect(6, 40, 59, 40, IRON)
+    c.rect(26, 36, 56, 37, BENCH)                          # bench
+    c.rect(26, 38, 56, 38, BENCH_DARK)
+    for x in (28, 54):
+        c.rect(x, 39, x + 1, 47, IRON)
+    for x in (0, 60):                                      # ornate iron columns
+        c.rect(x, 6, x + 3, 47, IRON)
+        c.rect(x + 1, 6, x + 1, 47, IRON_LIGHT)
+        for y in range(12, 44, 5):
+            c.rect(x, y, x + 3, y, IRON_LIGHT)             # rings on the column
+        c.rect(x - (1 if x else 0), 45, x + 3 + (1 if x else 0), 47, IRON)  # foot
+    c.rect(4, 9, 59, 10, ROOF_RED)                         # red roof underside
+    for x in range(64):                                    # arched lace fascia (rows 1-8)
+        top = 1 + round(3 * ((x - 31.5) / 31.5) ** 2)
+        c.rect(x, top, x, 8, IRON)
+        c.dot(x, top, IRON_LIGHT)
+        for y in range(top + 2, 8):
+            if (x + y) % 4 == 0 or (x - y) % 4 == 0:
+                c.dot(x, y, IRON_LIGHT)                    # lacework: a diamond lattice
+        c.dot(x, top - 1, SNOW)                            # snow on the arch
+        if x % 7 == 3:
+            c.dot(x, top - 2 if top > 1 else top - 1, SNOW_SHADE)
+    fill_ellipse(c, 31.5, 4.5, 3.6, 3.6, lambda x, y, r: IRON_LIGHT if r > 0.7 else IRON)  # rosette
+    c.rect(31, 4, 32, 5, (210, 170, 70))
+    c.rect(0, 8, 63, 8, IRON_LIGHT)                        # fascia bottom rail
+    return c
+
+
+def terminal(used: bool) -> Canvas:
+    c = Canvas(10, 20)
+    c.rect(4, 11, 5, 19, (120, 124, 136))                  # post
+    c.rect(3, 19, 6, 19, (90, 94, 106))
+    c.rect(1, 1, 8, 11, TERMINAL)                          # orange box
+    c.rect(1, 1, 8, 1, TERMINAL_LIGHT)
+    c.rect(8, 2, 8, 11, TERMINAL_DARK)
+    c.rect(2, 3, 7, 6, (30, 36, 48))                       # screen
+    if used:
+        for x, y in ((3, 5), (4, 6), (5, 5), (6, 4)):
+            c.dot(x, y, (90, 230, 120))                     # green tick
+    else:
+        c.rect(3, 4, 6, 5, (90, 200, 255))
+    c.rect(3, 8, 6, 8, DARK)                               # card slot
+    c.dot(7, 9, (90, 230, 120) if used else (255, 60, 60))  # little light
+    c.outline()
+    return c
+
+
+# "scrubber": a ride-on mall floor-scrubbing machine with a cleaner (blue uniform) driving it -
+# spinning brush in front, squeegee and a wet trail behind, amber beacon on a pole. Facing LEFT.
+SCRUBBER, SCRUBBER_DARK, SCRUBBER_LIGHT = (250, 196, 40), (196, 144, 20), (255, 230, 120)
+
+
+def draw_scrubber(frame: int) -> Canvas:
+    c = Canvas(36, 25)
+    c.rect(4, 12, 31, 20, SCRUBBER)                        # body
+    c.rect(4, 12, 31, 12, SCRUBBER_LIGHT)
+    c.rect(4, 19, 31, 20, SCRUBBER_DARK)
+    c.rect(2, 14, 3, 20, SCRUBBER)                         # rounded nose
+    c.rect(26, 14, 30, 17, (110, 170, 230))                # clean-water tank window
+    c.rect(22, 6, 24, 12, (60, 62, 72))                    # seat back
+    c.rect(17, 6, 21, 11, UNIFORM)                         # driver
+    c.rect(17, 11, 21, 11, UNIFORM_DARK)
+    fill_ellipse(c, 19.5, 3.5, 2.6, 2.6, lambda x, y, r: SKIN)
+    c.rect(17, 0, 22, 1, UNIFORM_DARK)                     # cap
+    c.rect(15, 1, 16, 1, UNIFORM_DARK)                     # peak
+    c.dot(18, 3, DARK)                                     # eye
+    c.rect(12, 7, 16, 8, UNIFORM)                          # arms on the wheel
+    c.rect(9, 6, 10, 12, (60, 62, 72))                     # steering column
+    c.rect(8, 5, 12, 5, DARK)
+    c.rect(30, 2, 30, 11, (60, 62, 72))                    # beacon pole
+    c.rect(29, 0, 31, 1, (255, 170, 30) if frame == 0 else (150, 90, 20))
+    fill_ellipse(c, 8, 22, 4.5, 2.2, lambda x, y, r: (70, 72, 84))  # brush
+    for x in range(4, 13, 2):
+        c.dot(x + frame, 23, (190, 190, 200))
+    fill_ellipse(c, 26, 21.5, 3, 3, lambda x, y, r: TYRE if r > 0.45 else HUB)  # rear wheel
+    c.rect(31, 22, 33, 22, (60, 62, 72))                   # squeegee
+    c.outline()
+    c.rect(33, 24, 35, 24, WATER)                          # wet trail
+    return c
+
+
+def make_street_extras() -> None:
+    out = ROOT / "assets/enemies"
+    for frame, suffix in enumerate("ab"):
+        draw_pigeon(frame).save(out / f"pigeon_walk_{suffix}_pixel.png")
+        draw_scrubber(frame).save(out / f"scrubber_walk_{suffix}_pixel.png")
+    bus_stop().save(ROOT / "assets/xmas/bus_stop.png")
+    terminal(False).save(ROOT / "assets/xmas/terminal.png")
+    terminal(True).save(ROOT / "assets/xmas/terminal_used.png")
+
+
 if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["street"]:
+        make_street_extras()
+        raise SystemExit(0)
     make_heroes()
     make_tiles()
     make_pixelated()
@@ -1090,4 +1240,5 @@ if __name__ == "__main__":
     make_heart()
     make_level_enemies()
     make_snowballs()
+    make_street_extras()
     print("pixel art written under", ROOT / "assets")

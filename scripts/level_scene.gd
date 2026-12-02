@@ -3,6 +3,7 @@ extends Node2D
 
 const T := Levels.TILE
 const SPIKE_DAMAGE := 18
+const TERMINAL_POINTS := Vector2i(300, 3000)
 
 var spec: Dictionary
 var hero: Hero
@@ -31,15 +32,15 @@ func _ready() -> void:
 	hero.position = cell_bottom(spec["start"])
 	hero.hurt_taken.connect(func(_amount: int) -> void: _shake = 0.25)
 	# recycling bins on the street, the water-spitting sunglasses guys in the mall
-	var kinds := {"enemies": "bin" if spec["theme"] == "snow" else "aper", "cars": "niva", "cart_guys": "cart_guy",
-		"cleaners": "cleaner"}
+	var kinds := {"enemies": "bin" if spec["theme"] == "snow" else "aper", "cars": "niva" if spec["theme"] == "snow" else "scrubber", "cart_guys": "cart_guy",
+		"cleaners": "cleaner", "pigeons": "pigeon"}
 	for list in kinds:
 		var cells: Array = spec.get(list, [])
 		for i in cells.size():
 			var cell: Vector2i = cells[i]
 			var walker := Walker.new()
 			var kind: String = kinds[list]
-			if list == "cars" and i % 2 == 1:
+			if kind == "niva" and i % 2 == 1:
 				kind = "niva_black"  # the cars alternate: cream-white, black, cream-white...
 			walker.setup(kind)
 			walker.position = cell_bottom(cell)
@@ -59,6 +60,8 @@ func _ready() -> void:
 	hero.add_child(camera)
 	for donut in _built["donuts"]:
 		donut.body_entered.connect(_on_donut.bind(donut))
+	for terminal in _built["terminals"]:
+		terminal.body_entered.connect(_on_terminal.bind(terminal))
 	_built["goal"].body_entered.connect(_on_goal)
 	var hud := Hud.new()
 	add_child(hud)
@@ -116,6 +119,22 @@ func _show_game_over() -> void:
 	hero.controls_enabled = false
 	_pause.set_process_unhandled_input(false)
 	add_child(GameOverOverlay.new())
+
+
+## The orange terminal in a bus stop: a one-off bonus of TERMINAL_POINTS (random).
+func _on_terminal(body: Node, terminal: Area2D) -> void:
+	if not (body is Hero) or terminal.get_meta("used", false):
+		return
+	terminal.set_meta("used", true)
+	var points := randi_range(TERMINAL_POINTS.x, TERMINAL_POINTS.y)
+	Game.score += points
+	var screen: Sprite2D = terminal.get_meta("screen")
+	screen.texture = load("res://assets/xmas/terminal_used.png")
+	for light in screen.get_children():
+		light.queue_free()
+	Game.sfx("coin", -3.0)
+	Fx.burst(self, terminal.position + Vector2(0, -30), "star_06", Color(1.0, 0.6, 0.2), 18, 260.0, 0.16, 0.6)
+	Fx.popup(self, terminal.position + Vector2(0, -70), "+%s" % ScoreBoard.format_score(points), Color(1.0, 0.65, 0.2), 34)
 
 
 func _on_donut(body: Node, donut: Area2D) -> void:

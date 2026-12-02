@@ -14,7 +14,7 @@ const HEAL_TICK := 0.07  ## seconds per HEAL_STEP while eating (~143 HP/s)
 const EAT_LIMIT := 12.0  ## give up eating after this long (only a tampered HP can stall it)
 const POPUP_EVERY := 0.35
 const COOK_LINE := "Hold on, boss! Grilling khorovats..."
-const NIGHTMARE_LINE := "I am your worst nightmare XDDDD"
+const NIGHTMARE_LINE := "I am your worst nightmare"
 
 var step := Step.IDLE
 var _health: BossHealth
