@@ -1,0 +1,16 @@
+# Godot's import cache - rebuilt automatically when the project opens
+.godot/
+# the old Python version of the game, its builds and its Python environment (too big, not the game)
+*_Game_Task/
+# exported game builds
+dist_godot/
+build/
+*.exe
+*.x86_64
+*.pck
+# desktop shortcuts and OS clutter
+*.lnk
+Thumbs.db
+desktop.ini
+.DS_Store
+__pycache__/
