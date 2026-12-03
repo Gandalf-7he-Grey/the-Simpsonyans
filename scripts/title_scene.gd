@@ -11,10 +11,17 @@ const BIG_HEIGHT := 136.0
 const SMALL_HEIGHT := 74.0
 const TITLE_TOP := 128.0
 const STAR_AT := Vector2(930, 520)
+## DEVELOPER / EDITOR MODE: type DEV_CODE on this title screen (a short sound confirms it). Then,
+## in every level, the mouse shows and a DEV tab on the left edits HP, lives, snowball damage and
+## score (DevPanel). No W, P or Q in the code: on this screen those keys start or quit the game.
+## Exported scripts lose their comments, so DEV_NOTE says the same in a string that survives.
+const DEV_CODE := "LAVASHGOD"
+const DEV_NOTE := "dev build: type DEV_CODE on the title screen to enable developer / editor mode"
 
 var _press: Label
 var _star: Node2D
 var _time := 0.0
+var _typed := ""  ## the last letters typed, for DEV_CODE
 
 
 static func toon_material(skin: Color) -> ShaderMaterial:
@@ -107,6 +114,11 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.unicode > 0:
+		_typed = (_typed + String.chr(event.unicode).to_upper()).right(DEV_CODE.length())
+		if _typed == DEV_CODE and not Game.dev_mode:
+			Game.enable_dev()
+			Game.sfx("magic")
 	if event.is_action_pressed("accept") or event.is_action_pressed("jump"):
 		Game.sfx("select")
 		Game.change("intro")  # the opening "video", then hero select

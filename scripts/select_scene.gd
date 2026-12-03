@@ -24,7 +24,7 @@ func _ready() -> void:
 		if Game.after_select == "metro":
 			next = "THE BOSS LEVEL: YEREVAN METRO"
 		elif Game.after_select == "level":
-			next = "LEVEL %d: %s" % [Game.level_index + 1, Levels.all_levels()[Game.level_index]["name"].to_upper()]
+			next = "LEVEL %d: %s" % [Game.level_index + 1, Levels.spec_for(Game.level_index)["name"].to_upper()]
 		var sub := Game.make_label("NEXT  -  %s      LIVES  %d" % [next, Game.lives], 20, Color.WHITE, 6)
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sub.size = Vector2(1280, 30)

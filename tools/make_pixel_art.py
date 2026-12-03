@@ -1228,10 +1228,220 @@ def make_street_extras() -> None:
     terminal(True).save(ROOT / "assets/xmas/terminal_used.png")
 
 
+# --------------------------------------------------------------------------- level 4 (the station)
+# `python tools/make_pixel_art.py matrix` - only these. All ORIGINAL designs:
+# * "robot"    - an AI-driven chrome combat robot (red visor, glowing red core, arm blaster), facing
+#                LEFT, two walk frames and a firing frame; and its red laser bolt
+# * "pstation" - metro platform tiles (concrete edge, yellow safety line, green-grey wall tiles)
+# * the missing-texture checker, a ringing payphone (the level's exit), the station wall strip
+#   (with holes: unbuilt wall) and a two-car metro train seen from the platform
+CHROME, CHROME_LIGHT, CHROME_DARK = (184, 190, 202), (236, 240, 246), (104, 110, 124)
+JOINT, CORE = (56, 60, 72), (255, 48, 40)
+RED_GLOW = (255, 150, 120)
+TILE_SETS["pstation"] = {"top": (198, 204, 196), "top_shade": (150, 158, 150), "body": (72, 90, 80),
+                         "dark": (50, 64, 56), "spot": (86, 106, 94)}
+MISSING = (255, 0, 220)
+
+
+def draw_robot(frame: int, firing: bool = False) -> Canvas:
+    c = Canvas(22, 28)
+    # legs: hydraulic shins, stepping on the walk frames
+    stride = 0 if firing else (2 if frame == 0 else -2)
+    for x0, dx in ((8, -stride), (12, stride)):
+        c.rect(x0 + dx // 2, 19, x0 + 2 + dx // 2, 22, CHROME_DARK)   # thigh
+        c.rect(x0 + dx, 23, x0 + 2 + dx, 26, CHROME)                  # shin
+        c.dot(x0 + 1 + dx, 23, JOINT)                                 # knee
+        c.rect(x0 - 1 + dx, 27, x0 + 2 + dx, 27, JOINT)               # foot
+    c.rect(8, 17, 14, 18, JOINT)                                      # pelvis
+    # torso: chrome plates, ribs and the glowing red AI core
+    c.rect(7, 9, 15, 16, CHROME)
+    c.rect(7, 9, 15, 9, CHROME_LIGHT)
+    c.rect(15, 10, 15, 16, CHROME_DARK)
+    for y in (12, 14):
+        c.rect(8, y, 10, y, CHROME_DARK)
+    fill_ellipse(c, 12.5, 12.5, 1.8, 1.8, lambda x, y, r: CORE if r > 0.5 else RED_GLOW)
+    c.rect(10, 8, 12, 8, JOINT)                                        # neck pistons
+    # head: a narrow chrome skull with a red visor slit, facing left
+    c.rect(7, 1, 13, 7, CHROME)
+    c.rect(8, 0, 12, 0, CHROME_LIGHT)
+    c.rect(13, 2, 13, 7, CHROME_DARK)
+    c.rect(6, 3, 11, 4, (30, 10, 14))                                  # visor
+    c.rect(6, 3, 9, 3, CORE)
+    c.dot(6, 4, RED_GLOW)
+    c.rect(7, 6, 10, 6, JOINT)                                          # jaw vents
+    c.dot(8, 7, CHROME_DARK)
+    # arms: the blaster arm points forward when firing, swings when walking
+    if firing:
+        c.rect(3, 10, 7, 11, CHROME_DARK)                               # upper arm, forearm
+        c.rect(0, 10, 3, 12, JOINT)                                     # blaster
+        c.dot(0, 11, RED_GLOW)
+    else:
+        swing = 1 if frame == 0 else -1
+        c.rect(5, 10, 6, 14, CHROME_DARK)
+        c.rect(5 - swing, 15, 6 - swing, 17, JOINT)                     # blaster hand
+    c.rect(16, 10, 17, 15, CHROME_DARK)                                 # far arm
+    c.rect(16 + (1 if frame else 0), 16, 17 + (1 if frame else 0), 17, JOINT)
+    c.outline()
+    if firing:                                                          # muzzle flash
+        for x, y in ((0, 9), (0, 13), (1, 8), (1, 14)):
+            c.dot(x, y, RED_GLOW)
+    return c
+
+
+def laser_bolt() -> Canvas:
+    c = Canvas(14, 3)
+    c.rect(0, 0, 13, 2, CORE)
+    c.rect(1, 1, 12, 1, (255, 230, 220))
+    c.clear(0, 0)
+    c.clear(0, 2)
+    c.clear(13, 0)
+    c.clear(13, 2)
+    return c
+
+
+def station_tile(part: str) -> Canvas:
+    c = make_tile("pstation", part)
+    if part.startswith("block_top") or part.startswith("horizontal"):
+        c.rect(0, 2, 15, 3, (236, 196, 40))                            # yellow safety line
+        for x in range(1, 16, 3):
+            c.dot(x, 2, (190, 150, 20))                                # tactile bumps
+    if part.startswith("block"):
+        for y in range(5, 16):                                          # wall-tile grout
+            for x in range(16):
+                if x % 8 == 0 or (y - 5) % 6 == 0:
+                    c.dot(x, y, TILE_SETS["pstation"]["dark"])
+    return c
+
+
+def missing_texture() -> Canvas:
+    c = Canvas(16, 16)
+    for x in range(16):
+        for y in range(16):
+            c.dot(x, y, MISSING if (x // 8 + y // 8) % 2 == 0 else (12, 12, 12))
+    return c
+
+
+def payphone() -> Canvas:
+    c = Canvas(14, 30)
+    c.rect(6, 16, 7, 29, (70, 74, 84))                                  # post
+    c.rect(2, 2, 11, 16, (150, 156, 168))                               # box
+    c.rect(2, 2, 11, 3, (196, 200, 210))
+    c.rect(4, 5, 9, 6, (40, 200, 90))                                   # little green screen
+    for y in (8, 10, 12):
+        for x in (5, 7, 9):
+            c.dot(x, y, (50, 54, 62))                                   # keypad
+    c.rect(0, 4, 1, 13, (30, 30, 36))                                   # handset
+    c.rect(1, 7, 2, 10, (30, 30, 36))                                   # cord
+    c.outline()
+    return c
+
+
+def station_strip() -> Canvas:
+    """The platform's back wall, 256x105 (saved 1024x420): tiles, pillars, a blank name board,
+    tube lights - and holes where the wall was never built (the code rain shows through)."""
+    c = Canvas(256, 105)
+    tile, grout = (176, 194, 168), (138, 158, 132)
+    c.rect(0, 0, 255, 104, tile)
+    for x in range(256):
+        for y in range(10, 105):
+            if x % 6 == 0 or y % 5 == 0:
+                c.dot(x, y, grout)
+            elif (x * 13 + y * 7) % 37 == 0:
+                c.dot(x, y, (156, 172, 146))                            # grime
+    c.rect(0, 0, 255, 9, (40, 46, 44))                                  # ceiling beam
+    for x0 in range(10, 256, 64):
+        c.rect(x0, 10, x0 + 30, 11, (230, 255, 230))                    # tube light
+        c.rect(x0 + 2, 12, x0 + 28, 12, (190, 220, 190))
+    for x0 in range(0, 256, 64):                                        # pillars
+        c.rect(x0 + 52, 10, x0 + 61, 104, (78, 96, 86))
+        c.rect(x0 + 52, 10, x0 + 52, 104, (104, 124, 112))
+        c.rect(x0 + 61, 10, x0 + 61, 104, (56, 70, 62))
+    c.rect(70, 34, 160, 46, (26, 34, 30))                               # name board (blank)
+    c.rect(72, 36, 158, 44, (36, 46, 40))
+    for x0, w in ((80, 22), (108, 30), (144, 8)):
+        c.rect(x0, 39, x0 + w, 41, (220, 230, 220))
+    for x0 in (20, 180):                                                # benches
+        c.rect(x0, 92, x0 + 26, 93, (60, 64, 70))
+        c.rect(x0 + 2, 94, x0 + 3, 99, (60, 64, 70))
+        c.rect(x0 + 23, 94, x0 + 24, 99, (60, 64, 70))
+    c.rect(0, 100, 255, 104, (54, 66, 60))
+    for x in range(196, 236):                                           # unbuilt: a missing-texture patch
+        for y in range(52, 80):
+            c.dot(x, y, MISSING if ((x - 196) // 4 + (y - 52) // 4) % 2 == 0 else (12, 12, 12))
+    for cx, cy, r in ((30, 40, 3.2), (122, 72, 3.6), (238, 26, 2.4)):  # holes: whole wall tiles missing
+        for tx in range(0, 256, 6):
+            for ty in range(10, 105, 5):
+                d = math.hypot((tx + 3 - cx) / 6, (ty + 2.5 - cy) / 5)
+                if d < r - ((tx * 7 + ty * 3) % 5) * 0.25:
+                    c.rect(tx, ty, tx + 5, ty + 4, (0, 0, 0, 0))
+    return c
+
+
+TRAIN, TRAIN_DARK, TRAIN_LIGHT = (176, 184, 192), (120, 128, 138), (222, 228, 234)
+TRAIN_STRIPE, GLASS = (52, 150, 92), (24, 34, 42)
+TRAIN_DOORS = (34, 96, 158)  ## door left edges in each car (canvas px); the hero gets off at car 1's first
+
+
+def metro_train() -> Canvas:
+    """Two metro cars from the platform, 404x56 (saved 1616x224), facing RIGHT (it arrives from the
+    left): silver body, green stripe, dark windows, sliding doors, bogies."""
+    c = Canvas(404, 56)
+    for car in range(2):
+        x0 = car * 202
+        c.rect(x0, 4, x0 + 197, 47, TRAIN)
+        c.rect(x0 + 2, 1, x0 + 195, 3, TRAIN_DARK)                    # roof
+        c.rect(x0, 4, x0 + 197, 5, TRAIN_LIGHT)
+        c.rect(x0, 40, x0 + 197, 47, TRAIN_DARK)                      # skirt
+        c.rect(x0, 30, x0 + 197, 32, TRAIN_STRIPE)
+        for wx in range(x0 + 6, x0 + 192, 16):                        # windows (not behind the doors)
+            if any(x0 + dx - 12 < wx < x0 + dx + 14 for dx in TRAIN_DOORS):
+                continue
+            c.rect(wx, 11, wx + 11, 25, GLASS)
+            c.rect(wx + 1, 12, wx + 3, 13, (70, 90, 100))
+        for dx in TRAIN_DOORS:                                         # doors over the windows
+            c.rect(x0 + dx, 8, x0 + dx + 13, 45, TRAIN_DARK)
+            c.rect(x0 + dx + 1, 9, x0 + dx + 12, 44, (160, 168, 178))
+            c.rect(x0 + dx + 2, 12, x0 + dx + 5, 25, GLASS)
+            c.rect(x0 + dx + 8, 12, x0 + dx + 11, 25, GLASS)
+            c.rect(x0 + dx + 6, 9, x0 + dx + 7, 44, TRAIN_DARK)
+        for bx in (x0 + 20, x0 + 160):                                # bogies
+            c.rect(bx, 48, bx + 20, 51, (40, 42, 48))
+            for wx in (bx + 4, bx + 16):
+                fill_ellipse(c, wx, 52, 3.2, 3.2, lambda x, y, r: (30, 30, 34) if r > 0.4 else (130, 134, 144))
+        if car == 0:
+            c.dot(x0 + 1, 36, (255, 60, 60))                          # tail light
+        else:
+            c.rect(x0 + 196, 8, x0 + 197, 38, TRAIN_DARK)             # cab nose
+            c.rect(x0 + 194, 34, x0 + 195, 35, (255, 250, 200))       # headlight
+    c.rect(198, 30, 201, 40, (50, 52, 58))                              # coupling
+    c.outline()
+    return c
+
+
+def make_station() -> None:
+    out = ROOT / "assets/enemies"
+    for frame, suffix in enumerate("ab"):
+        draw_robot(frame).save(out / f"robot_walk_{suffix}_pixel.png")
+    draw_robot(0, True).save(out / "robot_spit_pixel.png")
+    laser_bolt().save(out / "laser_bolt.png")
+    tiles = ROOT / "assets/tiles"
+    for part in ["block_top_left", "block_top", "block_top_right", "block_left", "block_center", "block_right",
+                 "horizontal_left", "horizontal_middle", "horizontal_right"]:
+        station_tile(part).save(tiles / f"pstation_{part}.png")
+    missing_texture().save(tiles / "missing_texture.png")
+    level4 = ROOT / "assets/level4"
+    payphone().save(level4 / "payphone.png")
+    station_strip().save(level4 / "station_strip.png")
+    metro_train().save(level4 / "train.png")
+
+
 if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["street"]:
         make_street_extras()
+        raise SystemExit(0)
+    if sys.argv[1:] == ["matrix"]:
+        make_station()
         raise SystemExit(0)
     make_heroes()
     make_tiles()

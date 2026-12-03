@@ -7,6 +7,7 @@ const SUITES := [
 	"res://tests/test_flagbox.gd",
 	"res://tests/test_levels.gd",
 	"res://tests/test_score_board.gd",
+	"res://tests/test_dev_mode.gd",
 ]
 
 

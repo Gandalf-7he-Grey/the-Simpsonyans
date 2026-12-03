@@ -16,20 +16,34 @@ const THEMES := {
 	"track": {"sky": [Color("040818"), Color("1b2a58")], "hills": null, "strip": "track_strip",
 		"strip_size": Vector2(1280, 420), "scroll": 0.0, "snow": true, "mood": Color(0.62, 0.66, 0.88),
 		"sparkles": Color(0, 0, 0, 0)},
+	## Level 4: the metro station under the city, never finished - no ceiling (code rain above)
+	## and holes in the wall where the rain shows through.
+	"matrix": {"sky": [Color("020604"), Color("06140c")], "hills": null, "strip": "res://assets/level4/station_strip.png",
+		"strip_size": Vector2(1024, 420), "scroll": 0.6, "snow": false, "rain": true,
+		"fog": [Color(0.55, 1.0, 0.7), 0.0, 0.18], "mood": Color(0.84, 1.0, 0.88),
+		"sparkles": Color(0, 0, 0, 0)},
 }
 
 
 ## `shouts` = false keeps the traffic-jam crowd quiet (no bubbles or honks), e.g. behind menus.
 static func add_to(root: Node, theme: String, width: float, autoscroll := 0.0, shouts := true) -> void:
 	var cfg: Dictionary = THEMES.get(theme, THEMES["snow"])
-	_sky(root, cfg["sky"])
+	var sky := _sky(root, cfg["sky"])
+	if cfg.get("rain", false):
+		var rain := ColorRect.new()
+		rain.set_anchors_preset(Control.PRESET_FULL_RECT)
+		rain.material = ShaderMaterial.new()
+		rain.material.shader = load("res://scripts/code_rain.gdshader")
+		rain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sky.add_child(rain)
 	if cfg["hills"] != null:
 		var hills := _parallax(root, "res://assets/backgrounds/background_fade_hills.png", Vector2(3, 3),
 			Vector2(0, -90), 0.2, 768.0, autoscroll * 0.5, -20)
 		hills.get_child(0).modulate = cfg["hills"]
 	var strip_size: Vector2 = cfg["strip_size"]
 	var strip_pos := Vector2(0, Levels.GROUND_ROW * Levels.TILE - strip_size.y + 10)
-	var strip := _parallax(root, "res://assets/xmas/%s.png" % cfg["strip"], Vector2.ONE, strip_pos, cfg["scroll"],
+	var strip_path: String = cfg["strip"] if cfg["strip"].begins_with("res://") else "res://assets/xmas/%s.png" % cfg["strip"]
+	var strip := _parallax(root, strip_path, Vector2.ONE, strip_pos, cfg["scroll"],
 		strip_size.x if cfg["scroll"] > 0.0 else 0.0, autoscroll, -15)
 	if cfg.get("traffic", false):
 		strip.modulate = Color(0.86, 0.9, 1.0)  # cool tint: the jam reads as background, not gameplay
@@ -49,7 +63,7 @@ static func add_to(root: Node, theme: String, width: float, autoscroll := 0.0, s
 		_sparkles(root, width, cfg["sparkles"])
 
 
-static func _sky(root: Node, colors: Array) -> void:
+static func _sky(root: Node, colors: Array) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = -10
 	root.add_child(layer)
@@ -64,6 +78,7 @@ static func _sky(root: Node, colors: Array) -> void:
 	sky.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sky.stretch_mode = TextureRect.STRETCH_SCALE
 	layer.add_child(sky)
+	return layer
 
 
 static func _parallax(root: Node, path: String, scale: Vector2, pos: Vector2, scroll: float, repeat: float,

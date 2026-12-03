@@ -56,6 +56,8 @@ var _slide_dir := 0  ## direction of the slide (0: not sliding); you cannot stop
 var _slide_fx := 0.0
 var _drop_timer := 0.0
 var _fast_fall := false  ## Down was pressed in the air: dive until landing
+## Set by level 1: nothing hurts him until the player first touches a control (an AFK start).
+var afk_safe := false
 var _dropped: Array[PhysicsBody2D] = []  ## platforms we are falling through right now
 
 
@@ -103,6 +105,10 @@ func _physics_process(delta: float) -> void:
 	invuln = maxf(0.0, invuln - delta)
 	_throw_pose = maxf(0.0, _throw_pose - delta)
 	_stomp_contact_grace = maxf(0.0, _stomp_contact_grace - delta)
+	if afk_safe:
+		for action in ["left", "right", "jump", "down", "throw"]:
+			if Input.is_action_pressed(action):
+				afk_safe = false
 	var dir := 0.0
 	if controls_enabled and not is_dead():
 		dir = Input.get_axis("left", "right")
@@ -115,7 +121,7 @@ func _physics_process(delta: float) -> void:
 			_slide_dir = (1 if velocity.x > 0.0 else -1) if absf(velocity.x) > 20.0 else facing
 			Game.sfx("snow_throw", -9.0, 0.55)
 		facing = _slide_dir
-		velocity.x = _slide_dir * stats["speed"] * SLIDE_SPEED + _knock
+		velocity.x = _slide_dir * _speed() * SLIDE_SPEED + _knock
 		_slide_fx -= delta
 		if _slide_fx <= 0.0:
 			_slide_fx = 0.07
@@ -124,14 +130,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		if is_on_floor():
 			_slide_dir = 0
-		velocity.x = dir * stats["speed"] * pushing + _knock
+		velocity.x = dir * _speed() * pushing + _knock
 
 	_coyote = COYOTE if is_on_floor() else _coyote - delta
 	_buffer = JUMP_BUFFER if controls_enabled and Input.is_action_just_pressed("jump") else _buffer - delta
 	if _buffer > 0.0 and _coyote > 0.0 and not is_dead():
 		_jump()
-	if not Input.is_action_pressed("jump") and velocity.y < -stats["jump"] * 0.45:
-		velocity.y = -stats["jump"] * 0.45  # let go early -> shorter hop
+	if not Input.is_action_pressed("jump") and velocity.y < -_jump_force() * 0.45:
+		velocity.y = -_jump_force() * 0.45  # let go early -> shorter hop
 	var down_press := controls_enabled and not is_dead() and Input.is_action_just_pressed("down")
 	if is_on_floor():
 		_fast_fall = false
@@ -188,7 +194,7 @@ func _tick_drop(delta: float) -> void:
 
 
 func _jump() -> void:
-	velocity.y = -stats["jump"]
+	velocity.y = -_jump_force()
 	_buffer = 0.0
 	_coyote = 0.0
 	_squash(Vector2(0.82, 1.18))
@@ -272,9 +278,18 @@ func _cancel_charge() -> void:
 		_charge_ball = null
 
 
+## Developer mode can override the jump force and the run speed (0: the hero's own).
+func _jump_force() -> float:
+	return Game.dev_jump if Game.dev_jump > 0 else stats["jump"]
+
+
+func _speed() -> float:
+	return Game.dev_speed if Game.dev_speed > 0 else stats["speed"]
+
+
 ## Returns true when the hit landed (not invulnerable).
 func hurt(amount: int, from_x: float) -> bool:
-	if invuln > 0.0 or is_dead():
+	if invuln > 0.0 or is_dead() or afk_safe or Game.dev_god:
 		return false
 	Game.player_hp = maxi(0, Game.player_hp - amount)
 	invuln = INVULNERABLE
@@ -288,7 +303,7 @@ func hurt(amount: int, from_x: float) -> bool:
 
 
 func bounce() -> void:
-	velocity.y = -stats["jump"] * 0.72
+	velocity.y = -_jump_force() * 0.72
 	_fast_fall = false  # a diving stomp still bounces up
 	_stomp_contact_grace = STOMP_CONTACT_GRACE
 	_squash(Vector2(0.85, 1.15))

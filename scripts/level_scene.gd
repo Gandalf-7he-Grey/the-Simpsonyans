@@ -1,5 +1,7 @@
 extends Node2D
 ## A platformer level: reach the flag. Falling off the map ends the run.
+## Level 4 (Levels.LEVEL4, under construction) adds Level4 on top: the train arrival, the
+## half-built station and an exit that leads nowhere yet.
 
 const T := Levels.TILE
 const SPIKE_DAMAGE := 18
@@ -14,25 +16,29 @@ var _leaving := false
 var _game_over := false
 var _shake := 0.0
 var _ice := {}
+var _level4: Level4
 
 
 func _ready() -> void:
 	# level 1 keeps the opening scene's music going (same track: play_music just lets it play on)
 	if Game.level_index == 0:
 		Game.play_music("intro", -8.0)
+	elif Game.level_index == Levels.LEVEL4:
+		Game.play_music("boss", -11.0)
 	else:
 		Game.play_music("level2")
-	spec = Levels.all_levels()[Game.level_index]
+	spec = Levels.spec_for(Game.level_index)
 	Game.set_checkpoint("level")
 	Game.player_hp = Game.hero["max_hp"]
 	Backdrop.add_to(self, spec["theme"], spec["cols"] * T)
 	_built = LevelBuilder.build(spec, self)
 	hero = Hero.new()
 	hero.setup(Game.hero)
+	hero.afk_safe = Game.level_index == 0  # an AFK player is not hurt before they first move
 	hero.position = cell_bottom(spec["start"])
 	hero.hurt_taken.connect(func(_amount: int) -> void: _shake = 0.25)
-	# recycling bins on the street, the water-spitting sunglasses guys in the mall
-	var kinds := {"enemies": "bin" if spec["theme"] == "snow" else "aper", "cars": "niva" if spec["theme"] == "snow" else "scrubber", "cart_guys": "cart_guy",
+	# recycling bins on the street, the water-spitting sunglasses guys in the mall, robots in the station
+	var kinds := {"enemies": {"snow": "bin", "matrix": "robot"}.get(spec["theme"], "aper"), "cars": "niva" if spec["theme"] == "snow" else "scrubber", "cart_guys": "cart_guy",
 		"cleaners": "cleaner", "pigeons": "pigeon"}
 	for list in kinds:
 		var cells: Array = spec.get(list, [])
@@ -65,9 +71,15 @@ func _ready() -> void:
 	_built["goal"].body_entered.connect(_on_goal)
 	var hud := Hud.new()
 	add_child(hud)
-	hud.banner(spec["name"], "Level %d  -  reach the flag!" % (Game.level_index + 1))
+	hud.banner(spec["name"], "Under construction  -  find the way out" if Game.level_index == Levels.LEVEL4
+		else "Level %d  -  reach the flag!" % (Game.level_index + 1))
 	_pause = PauseOverlay.new()
 	add_child(_pause)
+	if Game.level_index == Levels.LEVEL4:
+		_level4 = Level4.new()
+		add_child(_level4)
+		_level4.setup(spec, _built["terrain"], hero, camera)
+		_level4.arrive(hero)
 
 
 ## Ice under the hero's feet, or a cleaner's wet-floor puddle: he slides and cannot stop.
@@ -157,6 +169,9 @@ func _on_goal(body: Node) -> void:
 	for i in 3:
 		Fx.burst(self, hero.position + Vector2(randf_range(-60, 60), -120), "star_06",
 			Color.from_hsv(randf(), 0.6, 1.0), 16, 380.0, 0.2, 0.9, 300.0)
+	if _level4:
+		_level4.end_of_build()
+		return
 	await get_tree().create_timer(1.3).timeout
 	Game.level_index += 1
 	# pick a hero for the next level (or the boss level, stage 1: the metro)

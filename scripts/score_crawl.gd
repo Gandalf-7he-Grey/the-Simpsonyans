@@ -1,12 +1,17 @@
 class_name ScoreCrawl
 extends CanvasLayer
 ## The end-game "online" scoreboard as a space-opera crawl: deep space full of twinkling stars, a
-## ringed planet, the boss's battle cruiser with Mr. Xorowats floating right beside it, and the
-## scores rolling up and away toward the horizon in tilted yellow lines (crawl.gdshader). When the
-## crawl has rolled by, a card shows the player's score and message - and the 3rd flag for a score
-## above ScoreBoard.SCORE_FLAG_ABOVE (victory only). Hold LEFT / RIGHT to slow down (to a stop) /
-## speed up, SPACE for normal speed (or to replay at the end), DOWN to skip. Call setup() first.
-## Also shown after a game over (all lives lost): then ENTER goes back to the main menu.
+## ringed planet and the scores rolling up and away toward the horizon in tilted yellow lines
+## (crawl.gdshader). Hold LEFT / RIGHT to slow down (to a stop) / speed up, SPACE for normal speed
+## (or to replay at the end), DOWN to skip. Call setup() first.
+## * Victory: the boss's wrecked ship, burning and spinning, tumbles across the screen again and
+##   again, with Mr. Xorowats running after it (he never leaves the screen: he waits at the edge
+##   until it comes back). Both pass behind or in front of the text. The ending video rides at the
+##   end of the text (on the same tilted plane) and starts, with its sound, as it scrolls into view.
+##   Once it has rolled away, an end card shows the flag, the score and its message (and the 3rd
+##   flag above ScoreBoard.SCORE_FLAG_ABOVE), next to the same video, now looping for ever.
+## * Game over (all lives lost): the ship cruises beside the text with Xorowats floating at its wing;
+##   ENTER goes back to the main menu.
 
 const TEX_W := 900  ## width of the text texture, in px
 const GOLD := Color("ffdf3b")
@@ -23,10 +28,27 @@ const STAR_COUNT := 260
 const SHIP_AT := Vector2(1130, 300)
 const XORO_AT := Vector2(-300, -40)  ## beside the ship's left wing, in the ship's own (scaled) space
 const PLANET_AT := Vector2(178, 196)
+const BACK_Z := -10  ## space, stars, planet: behind everything
+const UI_Z := 10  ## card, hints and video: in front of everything
+## Victory chase
+const WRECK_SCALE := 0.55
+const OFF_SCREEN := 260.0  ## how far past the edge a pass starts and ends
+const PASS_TIME := Vector2(3.6, 5.4)  ## seconds to cross the screen
+const COME_BACK := Vector2(1.8, 2.8)  ## seconds off screen before it comes back the same way
+const XORO_SCALE := 0.55
+const XORO_SPEED := 300.0  ## slower than the ship: he always lags behind
+const XORO_AREA := Rect2(70, 90, 1140, 560)  ## he stays inside this
+const VIDEO := "res://assets/video/ending.ogv"
+const VIDEO_AT := Vector2(36, 146)  ## on the end screen
+const VIDEO_ON_CRAWL := Vector2(640, 480)  ## its size on the crawl plane, in texture px
+const VIDEO_GAP := 60.0  ## texture px between the end of the text and the video
+const VIDEO_GONE := 840.0  ## the end screen comes up once the crawl has scrolled this far past the video
 
 var _board: Dictionary
 var _message := ""
 var _score_flag := ""
+var _flag := ""  ## victory: the flag, on the end card
+var _chase := false  ## victory: the burning-ship chase instead of the cruising ship
 var _t := -1.0  ## time since play() (-1: not started)
 var _scroll := 0.0
 var _speed := SPEED
@@ -40,16 +62,35 @@ var _card: Control
 var _hint: Label
 var _card_shown := false
 var _font: Font
+var _wreck: Node2D  ## chase: the ship and its fire
+var _runner: Node2D  ## chase: where Xorowats is (_xoro hops and leans inside it)
+var _side := 1  ## the side the next pass comes in from (1 = right)
+var _from := Vector2.ZERO
+var _mid := Vector2.ZERO
+var _to := Vector2.ZERO
+var _pass_t := 0.0
+var _pass_len := 1.0
+var _wait := 0.0  ## off screen, waiting to come back
+var _spin := 0.0
+var _boom := 0.0
+var _face := -1
+var _run := 0.0
+var _video: VideoStreamPlayer
+var _video_frame: Control
+var _video_y := -1.0  ## top of the video on the crawl plane, in texture px (-1: not placed yet)
+var _video_started := false
 
 
-## game_over: shown after the last life was lost (no flag; ENTER goes to the main menu).
-func setup(board: Dictionary, message: String, score_flag: String, game_over := false) -> void:
+## game_over: shown after the last life was lost (no flags; ENTER goes to the main menu).
+## Otherwise it is the victory crawl: `flag` and `score_flag` go on the end card.
+func setup(board: Dictionary, message: String, score_flag: String, game_over := false, flag := "") -> void:
 	_board = board
 	_message = message
 	_score_flag = "" if game_over else score_flag
+	_flag = "" if game_over else flag
 	_game_over = game_over
-	if game_over:
-		_back = "main menu"
+	_chase = not game_over
+	_back = "main menu" if game_over else ""
 
 
 func _ready() -> void:
@@ -58,9 +99,9 @@ func _ready() -> void:
 	var space := ColorRect.new()
 	space.color = Color(0.008, 0.008, 0.03)
 	space.size = Vector2(1280, 720)
-	add_child(space)
-	add_child(StarField.new())
-	add_child(_make_planet())
+	for backdrop: CanvasItem in [space, StarField.new(), _make_planet()]:
+		backdrop.z_index = BACK_Z
+		add_child(backdrop)
 	var crawl := ColorRect.new()
 	crawl.size = Vector2(1280, 720)
 	crawl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -70,24 +111,31 @@ func _ready() -> void:
 	add_child(crawl)
 	_ship = BossRig.new()
 	_ship.in_space = true
-	_ship.scale = Vector2.ONE * 0.55
-	add_child(_ship)
-	_xoro = BossRig.make_xorowats()  # no ship of his own: he floats right next to the boss's wing
+	_xoro = BossRig.make_xorowats()
 	for child in _xoro.get_children():
 		if child is Label:
 			child.queue_free()  # his name tag would be tiny at this size
-	_xoro.position = XORO_AT
-	_xoro.scale = Vector2.ONE * 0.95
-	_ship.add_child(_xoro)
-	_place_ships(1.0)
+	if _chase:
+		_make_chase()
+	else:
+		_ship.scale = Vector2.ONE * 0.55
+		add_child(_ship)
+		_xoro.position = XORO_AT  # no ship of his own: he floats right next to the boss's wing
+		_xoro.scale = Vector2.ONE * 0.95
+		_ship.add_child(_xoro)
+		_place_ships(1.0)
 	_card = _make_card()
 	_card.modulate.a = 0.0
 	_card.visible = false
+	_card.z_index = UI_Z
 	add_child(_card)
+	if _chase:
+		_make_video()
 	_hint = Game.make_label("", 22, Color(1, 1, 1, 0.75), 6)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.size = Vector2(1280, 30)
 	_hint.position = Vector2(0, 14)  # at the top: the crawl owns the bottom of the screen
+	_hint.z_index = UI_Z
 	add_child(_hint)
 	_bake_text()
 
@@ -102,9 +150,24 @@ func play() -> void:
 	_card_shown = false
 	_card.visible = false
 	_card.modulate.a = 0.0
-	_place_ships(1.0)
-	_hint.text = "LEFT / RIGHT - slower / faster    SPACE - normal speed    DOWN - skip    ENTER - %s" % _back
+	if _chase:
+		_side = 1
+		_wait = INTRO_TIME + 0.01  # the wreck comes in from the right as the text starts to roll
+		_wreck.position = Vector2(1280 + OFF_SCREEN, 300)
+		_runner.position = Vector2(1150, 430)
+		if _video:
+			_video.stop()
+			_video_started = false
+			_video_frame.visible = false
+			_mat.set_shader_parameter("video_alpha", 1.0)
+	else:
+		_place_ships(1.0)
+	_hint.text = "LEFT / RIGHT - slower / faster    SPACE - normal speed    DOWN - skip" + _enter_hint()
 	Game.play_music("boss", -10.0)
+
+
+func _enter_hint() -> String:
+	return "" if _back.is_empty() else "    ENTER - %s" % _back
 
 
 func is_card_shown() -> bool:
@@ -121,18 +184,48 @@ func _process(delta: float) -> void:
 		elif Input.is_action_pressed("right"):
 			_speed = minf(MAX_SPEED, _speed + SPEED_CHANGE * delta)
 		_scroll += _speed * delta
-		# the ships glide in from the right as the text starts to roll
-		_place_ships(1.0 - smoothstep(INTRO_TIME, INTRO_TIME + 1.5, _t))
+		if not _chase:  # the ships glide in from the right as the text starts to roll
+			_place_ships(1.0 - smoothstep(INTRO_TIME, INTRO_TIME + 1.5, _t))
 	_mat.set_shader_parameter("scroll", _scroll)
+	if _chase:
+		_update_wreck(delta)
+		_update_runner(delta)
+	else:
+		_cruise()
+	if _video and not _video_started and _video_y >= 0.0 and _scroll >= _video_y:
+		_start_video()  # it is just scrolling into view at the bottom of the screen
+	if _video_started:
+		_mat.set_shader_parameter("video_tex", _video.get_video_texture())
+	if not _card_shown and _tex_h > 0 and _scroll > _end_at():
+		_show_card()
+	if _card_shown:
+		_card.modulate.a = minf(1.0, _card.modulate.a + delta * 1.5)
+		if _video_frame:  # the video moves from the far-away plane to the end screen
+			_video_frame.modulate.a = _card.modulate.a
+			_mat.set_shader_parameter("video_alpha", 1.0 - _card.modulate.a)
+
+
+## How far the crawl scrolls before the end screen comes up.
+func _end_at() -> float:
+	if _video_y >= 0.0:
+		return _video_y + VIDEO_ON_CRAWL.y + VIDEO_GONE
+	return _tex_h + CARD_AFTER
+
+
+## The ending video, with its own sound instead of the music.
+func _start_video() -> void:
+	_video_started = true
+	_video.play()
+	Game.stop_music(0.6)
+
+
+## Game over: the ship bobs gently beside the text, Xorowats at its wing.
+func _cruise() -> void:
 	var bob := sin(_t * 1.3) * 10.0
 	_ship.position.y = SHIP_AT.y + bob
 	_ship.rotation = sin(_t * 0.9) * 0.03
 	_xoro.position.y = XORO_AT.y + sin(_t * 1.9 + 1.0) * 12.0  # bobbing a little on his own
 	_xoro.rotation = sin(_t * 1.1) * 0.08
-	if not _card_shown and _tex_h > 0 and _scroll > _tex_h + CARD_AFTER:
-		_show_card()
-	if _card_shown:
-		_card.modulate.a = minf(1.0, _card.modulate.a + delta * 1.5)
 
 
 ## away = 0: in place beside the text; 1: off the right edge of the screen.
@@ -143,7 +236,12 @@ func _place_ships(away: float) -> void:
 func _show_card() -> void:
 	_card_shown = true
 	_card.visible = true
-	_hint.text = "SPACE - watch again      ENTER - %s      Q / Esc - quit" % _back
+	_hint.text = "SPACE - watch again" + _enter_hint() + "      Q / Esc - quit"
+	if _video:  # the same video carries on here (skipped to the end: it starts here)
+		if not _video_started:
+			_start_video()
+		_video_frame.visible = true
+		_video_frame.modulate.a = 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -159,8 +257,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("down") and not _card_shown:
 		get_viewport().set_input_as_handled()  # skip: the text is already far away when the card comes up
 		_t = maxf(_t, INTRO_TIME + 1.5)
-		_scroll = maxf(_scroll, _tex_h + CARD_AFTER)
-		_place_ships(0.0)
+		_scroll = maxf(_scroll, _end_at())
+		if not _chase:
+			_place_ships(0.0)
 
 
 # ---------------------------------------------------------------------------- the text
@@ -222,10 +321,13 @@ func _content() -> VBoxContainer:
 	box.add_child(_gap(18))
 	if _game_over:
 		box.add_child(_para("Laughing, the boss's ship sails off into the dark. But every hero gets another try...."))
-	elif _score_flag.is_empty():
-		box.add_child(_para("Battered and dizzy, the boss's ship limps away into the dark, already planning its revenge...."))
 	else:
-		box.add_child(_para("But a score this impossible did not go unnoticed. Before limping away, the boss's ship left something for you at the end of this message...."))
+		box.add_child(_para("Burning and spinning out of control, the boss's ship tumbles through the dark - and Mr. Xorowats runs after it, skewer in hand, shouting for it to come back...."))
+		box.add_child(_gap(18))
+		if _score_flag.is_empty():
+			box.add_child(_para("But the battle is won, hero. Your flag waits for you at the end of this message...."))
+		else:
+			box.add_child(_para("A score this impossible did not go unnoticed: at the end of this message wait your flag - and one more...."))
 	box.add_child(_gap(30))
 	return box
 
@@ -262,6 +364,10 @@ func _bake_text() -> void:
 	_mat.set_shader_parameter("crawl_tex", ImageTexture.create_from_image(image))
 	_mat.set_shader_parameter("tex_size", Vector2(TEX_W, height))
 	_tex_h = height
+	if _video:  # the video rides on the plane right after the text
+		_video_y = height + VIDEO_GAP
+		_mat.set_shader_parameter("video_rect", Vector4((TEX_W - VIDEO_ON_CRAWL.x) / 2.0, _video_y,
+			VIDEO_ON_CRAWL.x, VIDEO_ON_CRAWL.y))
 
 
 # ---------------------------------------------------------------------------- the end card
@@ -270,6 +376,11 @@ func _make_card() -> Control:
 	var center := CenterContainer.new()
 	center.position = Vector2(0, 205)  # clear of the boss's ship
 	center.size = Vector2(1280, 500)
+	var wide := 640.0
+	if _chase:  # beside the video
+		center.position = Vector2(610, 90)
+		center.size = Vector2(660, 600)
+		wide = 540.0
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -283,6 +394,15 @@ func _make_card() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
+	if not _flag.is_empty():
+		var won := _label("BOSS DEFEATED!", 40, GOLD)
+		won.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(won)
+		var here := _label("Here is your flag:", 22, Color.WHITE)
+		here.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(here)
+		box.add_child(flag_panel(_flag, 40, wide, 64))
+		box.add_child(_gap(6))
 	var you: Dictionary = {}
 	for entry in _board.get("rows", []):
 		if entry.get("you", false):
@@ -293,14 +413,14 @@ func _make_card() -> Control:
 	var message := _label(_message, 26, Color("e9ecff"))
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	message.custom_minimum_size = Vector2(640, 0)
+	message.custom_minimum_size = Vector2(wide, 0)
 	box.add_child(message)
 	if not _score_flag.is_empty():
 		box.add_child(_gap(6))
 		var title := _label("SCORE FLAG", 22, GOLD)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(title)
-		box.add_child(flag_panel(_score_flag, 40, 620, 60))
+		box.add_child(flag_panel(_score_flag, 40, wide - 20, 60))
 	return center
 
 
@@ -390,3 +510,135 @@ func _draw_ring(n: Node2D, r: float, far_half: bool) -> void:
 		var a := PI * i / 32.0 + (PI if far_half else 0.0)
 		points.append(Vector2(cos(a) * r * 1.85, sin(a) * r * 0.42).rotated(-0.32))
 	n.draw_polyline(points, Color(0.92, 0.8, 0.58, 0.75 if not far_half else 0.45), 5.0, true)
+
+
+# ---------------------------------------------------------------------------- victory: the chase
+
+func _make_chase() -> void:
+	_wreck = Node2D.new()
+	_ship.defeated = true  # thrusters dead, the hull rocks and his head spins
+	_ship.scale = Vector2.ONE * WRECK_SCALE
+	_ship.modulate = Color(0.82, 0.72, 0.68)  # scorched
+	_wreck.add_child(_ship)
+	for at in [Vector2(-70, -20), Vector2(60, 10), Vector2(-10, -60)]:
+		_wreck.add_child(_smoke(at))
+		_wreck.add_child(_fire(at))
+	add_child(_wreck)
+	_runner = Node2D.new()
+	_xoro.scale = Vector2.ONE * XORO_SCALE
+	_runner.add_child(_xoro)
+	add_child(_runner)
+
+
+## The next pass: in from `_side`, out on the other side, on a random curve, spinning.
+func _new_pass() -> void:
+	var x_in := 1280.0 + OFF_SCREEN if _side > 0 else -OFF_SCREEN
+	_from = Vector2(x_in, randf_range(110, 610))
+	_to = Vector2(1280.0 - x_in, randf_range(110, 610))
+	_mid = Vector2(randf_range(320, 960), randf_range(40, 680))
+	_pass_t = 0.0
+	_pass_len = randf_range(PASS_TIME.x, PASS_TIME.y)
+	_spin = randf_range(1.2, 3.0) * (1.0 if randf() < 0.5 else -1.0)
+	_wreck.z_index = 1 if randf() < 0.5 else -1  # in front of the text, or behind it
+	_runner.z_index = 1 if randf() < 0.5 else -1
+
+
+func _update_wreck(delta: float) -> void:
+	if _wait > 0.0:
+		_wait -= delta
+		if _wait <= 0.0:
+			_new_pass()
+		return
+	_pass_t += delta
+	var k := minf(1.0, _pass_t / _pass_len)
+	_wreck.position = _from.lerp(_mid, k).lerp(_mid.lerp(_to, k), k)  # a quadratic curve
+	_wreck.rotation += _spin * delta
+	_boom -= delta
+	if _boom <= 0.0:  # little explosions on the hull
+		_boom = randf_range(0.35, 0.9)
+		Fx.burst(_wreck, Vector2(randf_range(-110, 110), randf_range(-70, 50)), "spark_05",
+			Color(1.0, randf_range(0.45, 0.8), 0.2), 12, 240.0, 0.12, 0.45, 0.0)
+	if k >= 1.0:
+		_side = -_side  # it comes back from the side it just left
+		_wait = randf_range(COME_BACK.x, COME_BACK.y)
+
+
+## Xorowats runs after the ship - but only as far as the edge of the screen.
+func _update_runner(delta: float) -> void:
+	var target := _wreck.position.clamp(XORO_AREA.position, XORO_AREA.end)
+	var to := target - _runner.position
+	if to.length() > 24.0:
+		_runner.position += to.limit_length(XORO_SPEED * delta)
+		_run += delta
+		if absf(to.x) > 6.0:
+			_face = 1 if to.x > 0.0 else -1
+		_xoro.position.y = -absf(sin(_run * 11.0)) * 16.0  # hop, hop
+		_xoro.rotation = 0.16 * _face + sin(_run * 11.0) * 0.06
+	else:  # waiting for it to come back
+		_xoro.position.y = sin(_t * 2.0) * 6.0
+		_xoro.rotation = sin(_t * 1.1) * 0.05
+	_xoro.scale.x = XORO_SCALE * _face  # the skewer leads the way
+
+
+func _fire(at: Vector2) -> CPUParticles2D:
+	var p := _trail(at, "light_02", 40, 0.6, Vector2(0, -170), 0.2, 0.45)
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.35, 0.7, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 0.95, 0.6), Color(1, 0.6, 0.15), Color(0.9, 0.2, 0.05, 0.6), Color(0.4, 0.05, 0, 0)])
+	p.color_ramp = ramp
+	var glow := CanvasItemMaterial.new()
+	glow.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	p.material = glow
+	return p
+
+
+func _smoke(at: Vector2) -> CPUParticles2D:
+	var p := _trail(at, "smoke_04", 22, 1.8, Vector2(0, -40), 0.25, 0.55)
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+	ramp.colors = PackedColorArray([Color(0.45, 0.42, 0.4, 0.0), Color(0.45, 0.42, 0.4, 0.75), Color(0.2, 0.2, 0.22, 0.0)])
+	p.color_ramp = ramp
+	return p
+
+
+## Particles left behind in space (not carried along), so the wreck draws a trail.
+func _trail(at: Vector2, texture: String, amount: int, life: float, gravity: Vector2, small: float,
+		big: float) -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.texture = load("res://assets/particles/%s.png" % texture)
+	p.position = at
+	p.local_coords = false
+	p.amount = amount
+	p.lifetime = life
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 14.0
+	p.direction = Vector2(0, -1)
+	p.spread = 35.0
+	p.gravity = gravity
+	p.initial_velocity_min = 20.0
+	p.initial_velocity_max = 80.0
+	p.scale_amount_min = small
+	p.scale_amount_max = big
+	return p
+
+
+func _make_video() -> void:
+	var frame := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color.BLACK
+	style.border_color = GOLD
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(3)
+	frame.add_theme_stylebox_override("panel", style)
+	frame.position = VIDEO_AT
+	frame.z_index = UI_Z
+	frame.visible = false
+	_video = VideoStreamPlayer.new()
+	_video.stream = load(VIDEO)
+	_video.expand = true
+	_video.loop = true  # on the end screen it plays for ever
+	_video.custom_minimum_size = Vector2(560, 420)
+	frame.add_child(_video)
+	add_child(frame)
+	_video_frame = frame

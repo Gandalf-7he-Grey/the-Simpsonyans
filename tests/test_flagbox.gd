@@ -28,6 +28,23 @@ func test_shipped_editions_reveal_a_flag() -> void:
 		check(not edition.sealed_flag.get_string_from_utf8().contains(flag), "%s flag is not plain text" % key)
 
 
+func test_level4_dev_room_flag_is_sealed() -> void:
+	var sealed: GDScript = load("res://editions/sealed_level4.gd")
+	var flag := FlagBox.unseal(sealed.BLOB.hex_decode(), sealed.secret())
+	check(flag.begins_with("cyhub{") and flag.ends_with("}"), "the level 4 flag unseals")
+	check(not FileAccess.get_file_as_string("res://editions/sealed_level4.gd").contains("cyhub"), "it is not plain text")
+
+
+func test_level4_dev_room_is_out_of_jump_reach() -> void:
+	var best := 0.0
+	for hero in Game.HEROES:
+		best = maxf(best, hero["jump"])
+	var reach := best * best / (2.0 * Hero.GRAVITY)  # the highest a full jump lifts the feet
+	var highest_floor := Levels.PLATFORM_ROWS.x * Levels.TILE  # the highest platform tops in any level
+	check(highest_floor - reach * 1.5 > (Level4.DEV_ROOM.position.y + 1) * Levels.TILE,
+		"even a stomp bounce from the top platform cannot reach the dev room")
+
+
 func test_boss_is_unbeatable_by_normal_play() -> void:
 	for key in ["beginner", "intermediate"]:
 		var e := Edition.load_by_key(key)

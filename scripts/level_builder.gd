@@ -4,7 +4,7 @@ extends RefCounted
 ## decorations and the goal flag.
 
 const T := Levels.TILE
-const TILESETS := {"snow": "psnow", "mall": "pmall", "track": "ptrack"}
+const TILESETS := {"snow": "psnow", "mall": "pmall", "track": "ptrack", "matrix": "pstation"}
 
 
 static func build(spec: Dictionary, root: Node2D) -> Dictionary:
@@ -43,14 +43,14 @@ static func build(spec: Dictionary, root: Node2D) -> Dictionary:
 		var to: Vector2i = m[1]
 		layer.add_child(MovingPlatform.make(spec["theme"], p.z, Vector2(p.x, p.y) * T,
 			Vector2(p.x + to.x, p.y + to.y) * T, m[2]))
-	var goal: Area2D = null if spec["theme"] == "track" or not spec.get("show_goal", true) else _goal(layer, spec["goal"])
+	var goal: Area2D = null if spec["theme"] == "track" or not spec.get("show_goal", true) else _goal(layer, spec["goal"], spec["theme"] == "matrix")
 	for cell in Levels.ice_cells(spec):  # glossy ice over the floor / platform tiles
 		var ice := Sprite2D.new()
 		ice.texture = load("res://assets/tiles/ice_top.png")
 		ice.centered = false
 		ice.position = Vector2(cell.x * Levels.TILE, cell.y * Levels.TILE - 6)
 		layer.add_child(ice)
-	return {"spikes": spikes, "donuts": donuts, "goal": goal, "terminals": terminals}
+	return {"spikes": spikes, "donuts": donuts, "goal": goal, "terminals": terminals, "terrain": layer}
 
 
 static func _tile(parent: Node, tile_name: String, col: int, row: int) -> Sprite2D:
@@ -207,7 +207,19 @@ static func _donut(layer: Node, cell: Vector2i) -> Area2D:
 	return area
 
 
-static func _goal(layer: Node, cell: Vector2i) -> Area2D:
+## The goal flag - or, in the station (Level 4), a ringing payphone: the way out.
+static func _goal(layer: Node, cell: Vector2i, payphone := false) -> Area2D:
+	if payphone:
+		var phone := Sprite2D.new()
+		phone.texture = load("res://assets/level4/payphone.png")
+		phone.position = Vector2(cell.x * T + 32, (cell.y + 1) * T - 60)
+		layer.add_child(phone)
+		var ring := phone.create_tween().set_loops()  # it rings: a shake, then a pause
+		for i in 6:
+			ring.tween_property(phone, "rotation", 0.08 * (1 if i % 2 == 0 else -1), 0.05)
+		ring.tween_property(phone, "rotation", 0.0, 0.05)
+		ring.tween_interval(0.9)
+		return _area(layer, Vector2(64, (cell.y + 1) * T), Vector2(cell.x * T + 32, (cell.y + 1) * T / 2.0))
 	var frames := SpriteFrames.new()
 	for frame in ["flag_green_a", "flag_green_b"]:
 		frames.add_frame("default", load("res://assets/tiles/%s.png" % frame))

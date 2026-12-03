@@ -10,12 +10,12 @@ func _flat(changes: Dictionary = {}) -> Dictionary:
 
 
 func test_shipped_levels_are_valid() -> void:
-	for spec in Levels.all_levels() + [Levels.arena()]:
+	for spec in Levels.all_levels() + [Levels.arena(), Levels.level4()]:
 		check_eq(Levels.validate(spec), "", spec["name"])
 
 
 func test_levels_have_content() -> void:
-	for spec in Levels.all_levels():
+	for spec in Levels.all_levels() + [Levels.level4()]:
 		check(spec["donuts"].size() >= 10, "%s has donuts" % spec["name"])
 		check(spec["enemies"].size() >= 4, "%s has enemies" % spec["name"])
 		check(spec["spikes"].size() >= 2, "%s has spikes" % spec["name"])

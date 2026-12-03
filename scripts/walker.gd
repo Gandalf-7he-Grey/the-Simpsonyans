@@ -11,6 +11,8 @@ extends CharacterBody2D
 ##   "cleaner" (a mall cleaner who leaves slippery wet-floor puddles behind).
 ##   "scrubber" (a ride-on floor-scrubbing machine with a cleaner driving it: like the car it
 ##   takes 3 hits and a stomp only dents it, and it leaves slippery wet floor behind).
+## * Level 4 (the station): "robot" - an AI combat robot. Like the spitter it stops, turns and fires
+##   at you in range - red laser bolts, dead straight ("laser") - and it takes 2 hits.
 ## * Flying ("flies"): "pigeon" - flaps back and forth within its patrol stretch, bobbing up and
 ##   down, through walls and platforms (no gravity). Stomp it or hit it with a snowball.
 
@@ -31,6 +33,8 @@ const KINDS := {
 	"cleaner": {"height": 70.0, "scale": 0.8, "speed": 85.0, "damage": 12, "puddles": true, "patrol": 110.0},
 	"scrubber": {"height": 70.0, "width": 118.0, "scale": 0.8, "speed": 150.0, "damage": 18, "hp": 3,
 		"stomp_kills": false, "puddles": true, "patrol": 150.0},
+	"robot": {"height": 86.0, "scale": 0.8, "speed": 95.0, "damage": 16, "hp": 2, "spits": true,
+		"laser": true, "mouth": Vector2(-34, -50), "patrol": 160.0},
 	"pigeon": {"height": 36.0, "width": 56.0, "scale": 0.8, "speed": 110.0, "damage": 10, "flies": true,
 		"patrol": 170.0},
 }
@@ -44,11 +48,13 @@ const SPIT_RANGE := 520.0  ## horizontal distance the spitter notices the hero a
 const SPIT_HEIGHT := 110.0  ## ...and how far above / below
 const SPIT_POSE := 0.5  ## he stops and holds the spitting face this long
 const SPIT_DAMAGE := 8
-const MOUTH := Vector2(-22, -44)  ## facing left
+const MOUTH := Vector2(-22, -44)  ## facing left (kinds can set their own "mouth")
+const LASER_SPEED := 640.0
 const PUDDLE_EVERY := 3.4
 const HONK_EVERY := Vector2(2.5, 5.0)
 const STOMP_REACH := 16.0  ## the hitbox reaches this far above the enemy and past each side: easier stomps
 const HERO_HALF_W := 20.0  ## half the hero's body width (Hero's 40 px box)
+const AFK_KEEP_AWAY := 90.0  ## an AFK hero (Hero.afk_safe) is never walked closer than this
 
 var alive := true
 var target: Hero  ## the hero (set by the level): the spitter aims at him, the car honks at him
@@ -136,7 +142,7 @@ func _physics_process(delta: float) -> void:
 		_home_x = global_position.x
 	var patrol: float = _info.get("patrol", 0.0)
 	var too_far := patrol > 0.0 and (global_position.x - _home_x) * _direction > patrol
-	if _pose <= 0.0 and (is_on_wall() or too_far or (is_on_floor() and not _ledge.is_colliding())):
+	if _pose <= 0.0 and (is_on_wall() or too_far or (is_on_floor() and not _ledge.is_colliding()) or _afk_ahead()):
 		_turn()
 	_anim += delta * (6.0 if _speed < 200.0 else 10.0)
 	_sprite.texture = _spit_texture if _pose > 0.0 and _spit_texture else _frames[int(_anim) % 2]
@@ -178,7 +184,15 @@ func _spit(delta: float) -> void:
 	_direction = -1 if to.x < 0.0 else 1
 	_ledge.position.x = _direction * (_half_w + 3.0)
 	_pose = SPIT_POSE
-	var mouth := global_position + Vector2(MOUTH.x * -_direction, MOUTH.y)
+	var at: Vector2 = _info.get("mouth", MOUTH)
+	var mouth := global_position + Vector2(at.x * -_direction, at.y)
+	if _info.get("laser", false):
+		get_parent().add_child(WaterDrop.make(mouth, _direction, LASER_SPEED, SPIT_DAMAGE, true))
+		Game.sfx("blast", -12.0, 1.8)
+		Fx.burst(get_parent(), mouth, "circle_05", Color(1.0, 0.4, 0.3), 5, 90.0, 0.06, 0.25)
+		if randf() < 0.35:
+			Fx.popup(get_parent(), global_position + Vector2(-60, -130), "TARGET ACQUIRED", Color(1.0, 0.3, 0.25), 16)
+		return
 	for k in 2:
 		get_parent().add_child(WaterDrop.make(mouth + Vector2(0, k * 6), _direction, 380.0 + k * 90.0, SPIT_DAMAGE))
 	Game.sfx("snow_throw", -5.0, 1.6)
@@ -201,6 +215,14 @@ func _honk(delta: float) -> void:
 	_honk_timer = randf_range(HONK_EVERY.x, HONK_EVERY.y)
 	if target and absf(target.global_position.x - global_position.x) < 700.0:
 		Game.sfx("honk", -9.0, randf_range(0.9, 1.1))
+
+
+## Level 1 before the player's first key press: an idle hero just ahead makes it turn back.
+func _afk_ahead() -> bool:
+	if target == null or not target.afk_safe:
+		return false
+	var to := target.global_position - global_position
+	return to.x * _direction > 0.0 and absf(to.x) < _half_w + AFK_KEEP_AWAY and absf(to.y) < 120.0
 
 
 func _turn() -> void:
@@ -230,7 +252,7 @@ func _in_body_reach(hero: Hero) -> bool:
 
 func hit_by_donut(shot: Node) -> void:
 	var amount: int = shot.enemy_power if "enemy_power" in shot else (shot.power if "power" in shot else 1)
-	_damage(amount, 25)
+	_damage(Game.dev_hit(shot is BigSnowball, amount), 25)
 
 
 ## Sturdy kinds take several hits: a white flash for each one, then down.

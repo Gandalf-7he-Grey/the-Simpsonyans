@@ -19,8 +19,41 @@ const ENEMY_LISTS := ["enemies", "cars", "cart_guys", "cleaners"]
 const BUS_STOP_W := 4
 
 
+## Game.level_index of Level 4 - under construction, so never in all_levels() (normal play never
+## reaches it): only developer mode's "Level 4" switch, after the victory screen, leads there.
+const LEVEL4 := 3
+
+
 static func all_levels() -> Array:
 	return [park(), plant()]
+
+
+static func spec_for(index: int) -> Dictionary:
+	return level4() if index == LEVEL4 else all_levels()[index]
+
+
+static func level4() -> Dictionary:
+	## The metro station under the city, abandoned mid-build: AI combat robots ("enemies"), and the
+	## half-made bits Level4 dresses it with - "hidden" Vector3i(col, row, length) tiles that are
+	## solid but never got art, "missing" ones with the missing-texture checker. The exit is a
+	## ringing payphone. The first 20 columns stay clear: the train drops the hero off there.
+	var spec := {
+		"name": "Level 4", "cols": 120, "theme": "matrix", "start": Vector2i(2, 9), "goal": Vector2i(117, 9),
+		"gaps": [Vector2i(30, 32), Vector2i(47, 49), Vector2i(63, 64), Vector2i(80, 82), Vector2i(96, 98),
+			Vector2i(108, 110)],
+		"platforms": [Vector3i(22, 7, 3), Vector3i(27, 5, 3), Vector3i(36, 7, 4), Vector3i(42, 5, 3),
+			Vector3i(52, 7, 3), Vector3i(57, 5, 3), Vector3i(68, 7, 3), Vector3i(73, 5, 4), Vector3i(86, 7, 3),
+			Vector3i(91, 5, 3), Vector3i(101, 7, 3), Vector3i(112, 6, 3)],
+		"spikes": [Vector2i(38, 9), Vector2i(56, 9), Vector2i(70, 9), Vector2i(89, 9), Vector2i(104, 9)],
+		"enemies": [Vector2i(26, 9), Vector2i(35, 9), Vector2i(37, 6), Vector2i(44, 9), Vector2i(53, 9),
+			Vector2i(60, 9), Vector2i(74, 4), Vector2i(77, 9), Vector2i(88, 9), Vector2i(93, 9), Vector2i(102, 9),
+			Vector2i(114, 9)],
+		"hidden": [Vector3i(13, 10, 3), Vector3i(52, 7, 3), Vector3i(84, 10, 2)],
+		"missing": [Vector3i(42, 5, 3), Vector3i(58, 10, 4), Vector3i(91, 5, 3), Vector3i(105, 10, 2)],
+		"decor": [],
+	}
+	spec["donuts"] = _donuts_for(spec)
+	return spec
 
 
 static func park() -> Dictionary:

@@ -28,12 +28,14 @@ const HERO_SHEETS := {
 	"Bart": {"walk_frames": 7, "jump_frames": 3, "scale": 1.8},
 	"Lisa": {"walk_frames": 8, "jump_frames": 3, "scale": 1.8},
 }
-const MUSIC_DB := -9.0  ## music sits under the sound effects
+const MUSIC_DB := -3.0  ## music sits under the sound effects
+const MASTER_DB := -24.0  ## the whole game's volume: everything sits this much lower
 const SCENES := {
 	"title": "res://scenes/title.tscn", "intro": "res://scenes/intro.tscn", "select": "res://scenes/select.tscn", "level": "res://scenes/level.tscn", "metro": "res://scenes/metro.tscn",
 	"boss": "res://scenes/boss.tscn", "victory": "res://scenes/victory.tscn",
 	"scores": "res://scenes/scores.tscn",
 }
+const PLAY_SCENES := ["level", "metro", "boss"]  ## where the DEV panel shows (developer mode)
 const BINDINGS := {
 	"left": [KEY_LEFT, KEY_A], "right": [KEY_RIGHT, KEY_D], "jump": [KEY_SPACE, KEY_UP, KEY_W], "down": [KEY_DOWN, KEY_S],
 	"throw": [KEY_X, KEY_J, KEY_Z, KEY_CTRL], "pause": [KEY_P, KEY_ESCAPE], "accept": [KEY_ENTER, KEY_KP_ENTER],
@@ -65,6 +67,17 @@ var damage_points: int = 1
 var boss_health: BossHealth
 var font: FontFile
 var args := {}
+## Developer (editor) mode, for this session: turned on by the title screen's cheat code
+## (title_scene.gd DEV_CODE). DevPanel edits these; the game reads them.
+var dev_mode := false
+var dev_god := false  ## unlimited HP: nothing hurts the hero
+var dev_lives := false  ## unlimited lives: dying costs none
+var dev_small_hit := 0  ## damage of a snowball (0: the normal damage)
+var dev_big_hit := 0  ## damage of a big rolling snowball (0: the normal damage)
+var dev_jump := 0  ## jump force (0: the hero's own, 1110-1200)
+var dev_speed := 0  ## run speed (0: the hero's own, 270-460)
+var dev_level4 := false  ## after the victory screen, go on to Level 4 (under construction)
+var _dev_panel: CanvasLayer
 
 var _fade: ColorRect
 var _streams := {}
@@ -77,6 +90,7 @@ var _telemetry_timer := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	AudioServer.set_bus_volume_db(0, MASTER_DB)
 	_setup_input()
 	edition = Edition.load_current()
 	args = _parse_args()
@@ -100,7 +114,7 @@ func _ready() -> void:
 		if args.has("smoke"):
 			add_child(load("res://scripts/smoke_test.gd").new())
 	if args.has("start") and (OS.is_debug_build() or args["start"] in RELEASE_STARTS):
-		_jump_to.call_deferred(args["start"])
+		jump_to.call_deferred(args["start"])
 
 
 func _parse_args() -> Dictionary:
@@ -203,8 +217,31 @@ func choose_hero(chosen: Dictionary) -> void:
 
 ## Spends a life. True: go back to the checkpoint. False: no lives left - the run is over.
 func lose_life() -> bool:
-	lives = maxi(0, lives - 1)
+	if not dev_lives:
+		lives = maxi(0, lives - 1)
 	return lives > 0
+
+
+## Developer mode's snowball damage, when set; otherwise the normal damage.
+func dev_hit(big: bool, normal: int) -> int:
+	var hit := dev_big_hit if big else dev_small_hit
+	return hit if hit > 0 else normal
+
+
+## Developer mode on: from now on the DEV panel shows in every level.
+func enable_dev() -> void:
+	dev_mode = true
+	if _dev_panel == null:
+		_dev_panel = DevPanel.new()
+		_dev_panel.visible = false
+		add_child(_dev_panel)
+
+
+## While playing, the mouse is hidden - except in developer mode, where it works the DEV panel.
+func _show_dev(playing: bool) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if playing and not dev_mode else Input.MOUSE_MODE_VISIBLE
+	if _dev_panel:
+		_dev_panel.visible = playing
 
 
 ## Back to the start of this level - after picking a hero again on the select screen. The score
@@ -231,12 +268,13 @@ func change(scene_key: String) -> void:
 	tween.tween_property(_fade, "color:a", 1.0, 0.25)
 	tween.tween_callback(func() -> void:
 		get_tree().paused = false
-		get_tree().change_scene_to_file(SCENES[scene_key]))
+		get_tree().change_scene_to_file(SCENES[scene_key])
+		_show_dev(scene_key in PLAY_SCENES))
 	tween.tween_property(_fade, "color:a", 0.0, 0.35)
 	tween.tween_callback(func() -> void: changing = false)
 
 
-func _jump_to(start: String) -> void:
+func jump_to(start: String) -> void:
 	match start:
 		"level1", "level2":
 			level_index = 0 if start == "level1" else 1
