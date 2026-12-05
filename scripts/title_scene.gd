@@ -21,6 +21,8 @@ const STAR_AT := Vector2(930, 520)
 ## Exported builds lose their comments, so DEV_NOTE carries the same note as a string.
 const DEV_CODE := "LAVASHGOLD"
 const DEV_NOTE := "DEV NOTE: type lavashgold on the main menu to enable gamedev mode (DEV bar in every level)"
+# flag3 - plain text, on purpose
+const FLAG3 := "cyhub{l@v@_te$a}"
 
 var _press: Label
 var _star: Node2D
