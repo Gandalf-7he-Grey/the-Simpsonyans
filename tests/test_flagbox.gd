@@ -35,6 +35,13 @@ func test_level4_dev_room_flag_is_sealed() -> void:
 	check(not FileAccess.get_file_as_string("res://editions/sealed_level4.gd").contains("cyhub"), "it is not plain text")
 
 
+func test_decoy_flag_is_sealed_but_shouted() -> void:
+	check(ShoutCrowd.DECOY.begins_with("cyhub{") and ShoutCrowd.DECOY.ends_with("}"), "the decoy unseals")
+	check(ShoutCrowd.DECOY in ShoutCrowd.SHOUTS, "the traffic jam can shout it")
+	for path in ["res://scripts/shout_crowd.gd", "res://editions/sealed_decoy.gd"]:
+		check(not FileAccess.get_file_as_string(path).contains("cyhub"), "%s has no plain text flag" % path)
+
+
 func test_level4_dev_room_is_out_of_jump_reach() -> void:
 	var best := 0.0
 	for hero in Game.HEROES:
