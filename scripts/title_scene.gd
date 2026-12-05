@@ -11,12 +11,16 @@ const BIG_HEIGHT := 136.0
 const SMALL_HEIGHT := 74.0
 const TITLE_TOP := 128.0
 const STAR_AT := Vector2(930, 520)
-## DEVELOPER / EDITOR MODE: type DEV_CODE on this title screen (a short sound confirms it). Then,
-## in every level, the mouse shows and a DEV tab on the left edits HP, lives, snowball damage and
-## score (DevPanel). No W, P or Q in the code: on this screen those keys start or quit the game.
-## Exported scripts lose their comments, so DEV_NOTE says the same in a string that survives.
-const DEV_CODE := "LAVASHGOD"
-const DEV_NOTE := "dev build: type DEV_CODE on the title screen to enable developer / editor mode"
+# =====================================================================================
+# DEV NOTE (remove before release!): GAMEDEV MODE
+# Type  lavashgold  on the main menu (the title screen) to enable gamedev / editor mode.
+# A short sound plays and "DEV MODE ON" appears. In every level you then get the mouse and a
+# DEV bar at the top: HP, unlimited HP and lives, jump, speed, snowball damage, score, levels.
+# =====================================================================================
+## No W, P or Q in the code: on this screen those keys start or quit the game.
+## Exported builds lose their comments, so DEV_NOTE carries the same note as a string.
+const DEV_CODE := "LAVASHGOLD"
+const DEV_NOTE := "DEV NOTE: type lavashgold on the main menu to enable gamedev mode (DEV bar in every level)"
 
 var _press: Label
 var _star: Node2D
@@ -44,6 +48,8 @@ func _ready() -> void:
 	_star.draw.connect(_draw_star)
 	add_child(_star)
 	_footer()
+	if Game.dev_mode:
+		_dev_sign()
 
 
 func _sky() -> void:
@@ -93,6 +99,13 @@ func _footer() -> void:
 	add_child(_press)
 
 
+## "DEV MODE ON" in the corner: developer mode is on (also shown when coming back to the title).
+func _dev_sign() -> void:
+	var sign := Game.make_label("DEV MODE ON", 20, Color(0.45, 1.0, 0.55), 4)
+	sign.position = Vector2(20, 680)
+	add_child(sign)
+
+
 ## A four-point twinkle star with a soft glow.
 func _draw_star() -> void:
 	_star.draw_circle(Vector2.ZERO, 16.0, Color(1, 1, 1, 0.12), true, -1.0, true)
@@ -114,11 +127,15 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.unicode > 0:
-		_typed = (_typed + String.chr(event.unicode).to_upper()).right(DEV_CODE.length())
+	if event is InputEventKey and event.pressed and not event.echo:
+		# the physical key, so it works on any keyboard layout (Armenian, Russian...)
+		var key := OS.get_keycode_string(event.physical_keycode)
+		if key.length() == 1:
+			_typed = (_typed + key.to_upper()).right(DEV_CODE.length())
 		if _typed == DEV_CODE and not Game.dev_mode:
 			Game.enable_dev()
 			Game.sfx("magic")
+			_dev_sign()
 	if event.is_action_pressed("accept") or event.is_action_pressed("jump"):
 		Game.sfx("select")
 		Game.change("intro")  # the opening "video", then hero select

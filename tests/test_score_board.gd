@@ -33,9 +33,9 @@ func test_every_range_has_lines() -> void:
 func test_score_flag_only_above_the_threshold() -> void:
 	var e := Edition.load_by_key("beginner")
 	check_eq(ScoreBoard.score_flag(5000, e), "", "a normal score gets no flag")
-	check_eq(ScoreBoard.score_flag(ScoreBoard.SCORE_FLAG_ABOVE, e), "", "exactly the threshold is not above it")
-	var flag := ScoreBoard.score_flag(ScoreBoard.SCORE_FLAG_ABOVE + 1, e)
-	check(flag.contains("{") and flag.ends_with("}"), "above the threshold the sealed score flag opens")
+	check_eq(ScoreBoard.score_flag(ScoreBoard.SCORE_FLAG_ABOVE - 1, e), "", "just under 150,000 gets no flag")
+	var flag := ScoreBoard.score_flag(ScoreBoard.SCORE_FLAG_ABOVE, e)
+	check(flag.contains("{") and flag.ends_with("}"), "150,000 and more opens the sealed score flag")
 	check_eq(flag, e.reveal_score_flag())
 	check(not e.sealed_score_flag.get_string_from_utf8().contains(flag), "score flag is not plain text")
 	check(flag != e.reveal_flag(), "the score flag is its own flag")

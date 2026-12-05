@@ -29,7 +29,7 @@ const HERO_SHEETS := {
 	"Lisa": {"walk_frames": 8, "jump_frames": 3, "scale": 1.8},
 }
 const MUSIC_DB := -3.0  ## music sits under the sound effects
-const MASTER_DB := -24.0  ## the whole game's volume: everything sits this much lower
+const MASTER_DB := -26.0  ## the whole game's volume: everything sits this much lower
 const SCENES := {
 	"title": "res://scenes/title.tscn", "intro": "res://scenes/intro.tscn", "select": "res://scenes/select.tscn", "level": "res://scenes/level.tscn", "metro": "res://scenes/metro.tscn",
 	"boss": "res://scenes/boss.tscn", "victory": "res://scenes/victory.tscn",

@@ -89,9 +89,9 @@ static func message_for(score: int, rng: RandomNumberGenerator) -> String:
 	return lines[rng.randi() % lines.size()]
 
 
-## The 3rd flag, but only for a score above SCORE_FLAG_ABOVE; "" otherwise.
+## The 3rd flag, but only for a score of SCORE_FLAG_ABOVE (150,000) or more; "" otherwise.
 static func score_flag(score: int, edition: Edition) -> String:
-	if score <= SCORE_FLAG_ABOVE or edition == null:
+	if score < SCORE_FLAG_ABOVE or edition == null:  # 150,000 itself counts
 		return ""
 	return edition.reveal_score_flag()
 
